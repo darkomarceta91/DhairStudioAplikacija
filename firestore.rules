@@ -1,0 +1,439 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Pillar 3: Reusable hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email.lower() == 'darkomarceta91@gmail.com';
+    }
+
+    function hasUserDoc() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        hasUserDoc() &&
+        userDoc().role == 'owner' &&
+        userDoc().active == true
+      );
+    }
+
+    function isSalonStaff(salonId) {
+      return isAdmin() || (
+        isVerifiedUser() &&
+        hasUserDoc() &&
+        userDoc().salonId == salonId &&
+        userDoc().active == true
+      );
+    }
+
+    // Pillar 2: Validation Blueprints
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'role', 'salonId', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'name', 'role', 'salonId', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.role in ['owner', 'stylist']
+        && data.salonId is string && data.salonId.size() >= 1 && data.salonId.size() <= 64 && data.salonId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['id', 'salonId', 'name', 'role', 'title', 'phone', 'avatar', 'active', 'schedule', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'salonId', 'name', 'role', 'title', 'phone', 'avatar', 'active', 'schedule', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.salonId is string && data.salonId.size() >= 1 && data.salonId.size() <= 64 && data.salonId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.role in ['owner', 'stylist']
+        && data.title is string && data.title.size() <= 100
+        && data.phone is string && data.phone.size() <= 40
+        && data.avatar is string && data.avatar.size() <= 300
+        && data.active is bool
+        && data.schedule is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['id', 'salonId', 'firstName', 'lastName', 'phone', 'notes', 'firstVisitDate', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'salonId', 'firstName', 'lastName', 'phone', 'notes',
+          'preferences', 'birthDate', 'firstVisitDate', 'loyaltyPoints',
+          'loyaltyAdjustments', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.salonId is string && data.salonId.size() >= 1 && data.salonId.size() <= 64 && data.salonId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 60
+        && data.lastName is string && data.lastName.size() <= 60
+        && data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 40
+        && data.notes is string && data.notes.size() <= 1000
+        && (!('preferences' in data) || (data.preferences is string && data.preferences.size() <= 600))
+        && (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 10))
+        && data.firstVisitDate is string && data.firstVisitDate.size() == 10 && data.firstVisitDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && (!('loyaltyPoints' in data) || (data.loyaltyPoints is number && data.loyaltyPoints >= 0 && data.loyaltyPoints <= 1000000))
+        && (!('loyaltyAdjustments' in data) || (data.loyaltyAdjustments is list && data.loyaltyAdjustments.size() <= 20 && (data.loyaltyAdjustments.size() == 0 || data.loyaltyAdjustments[0] is map)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTreatmentDetails(td) {
+      return td is map
+        && td.keys().hasOnly([
+          'treatmentType', 'dyeBrand', 'productLine', 'colorCode', 'colorFormula',
+          'mixingRatio', 'developerStrength', 'dyeAmountGrams', 'developerAmountGrams',
+          'otherProducts', 'usedMaterials', 'processingTimeMinutes', 'additionalNotes'
+        ])
+        && (!('treatmentType' in td) || (td.treatmentType is string && td.treatmentType.size() <= 120))
+        && (!('dyeBrand' in td) || (td.dyeBrand is string && td.dyeBrand.size() <= 120))
+        && (!('productLine' in td) || (td.productLine is string && td.productLine.size() <= 120))
+        && (!('colorCode' in td) || (td.colorCode is string && td.colorCode.size() <= 120))
+        && (!('colorFormula' in td) || (td.colorFormula is string && td.colorFormula.size() <= 400))
+        && (!('mixingRatio' in td) || (td.mixingRatio is string && td.mixingRatio.size() <= 80))
+        && (!('developerStrength' in td) || (td.developerStrength is string && td.developerStrength.size() <= 80))
+        && (!('dyeAmountGrams' in td) || (td.dyeAmountGrams is string && td.dyeAmountGrams.size() <= 60))
+        && (!('developerAmountGrams' in td) || (td.developerAmountGrams is string && td.developerAmountGrams.size() <= 60))
+        && (!('otherProducts' in td) || (td.otherProducts is string && td.otherProducts.size() <= 300))
+        && (!('usedMaterials' in td) || (td.usedMaterials is string && td.usedMaterials.size() <= 300))
+        && (!('processingTimeMinutes' in td) || (td.processingTimeMinutes is string && td.processingTimeMinutes.size() <= 40))
+        && (!('additionalNotes' in td) || (td.additionalNotes is string && td.additionalNotes.size() <= 600));
+    }
+
+    function isValidReminderLog(rl) {
+      return rl is map
+        && rl.keys().hasOnly(['notificationShownAt', 'selectedChannel', 'appOpenedAt', 'statusLabel'])
+        && (!('notificationShownAt' in rl) || (rl.notificationShownAt is string && rl.notificationShownAt.size() <= 40))
+        && (!('selectedChannel' in rl) || (rl.selectedChannel in ['viber', 'whatsapp', 'sms', 'preskoceno']))
+        && (!('appOpenedAt' in rl) || (rl.appOpenedAt is string && rl.appOpenedAt.size() <= 40))
+        && rl.statusLabel is string && rl.statusLabel.size() <= 60;
+    }
+
+    function isValidAppointment(data) {
+      return data.keys().hasAll([
+          'id', 'salonId', 'customerId', 'customerName', 'customerPhone',
+          'date', 'startTime', 'durationMinutes', 'serviceId', 'serviceName',
+          'priceBam', 'employeeId', 'employeeName', 'status', 'note',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'salonId', 'customerId', 'customerName', 'customerPhone',
+          'date', 'startTime', 'durationMinutes', 'serviceId', 'serviceName', 'services',
+          'priceBam', 'discountBam', 'finalAmountBam', 'paidAmountBam',
+          'paymentStatus', 'paymentMethod', 'payments',
+          'employeeId', 'employeeName', 'status',
+          'actualStartTime', 'actualStartTimestamp', 'actualEndTime',
+          'delayMinutes', 'cancellationReason', 'note',
+          'treatmentDetails', 'treatmentFormulas', 'materialUsages',
+          'reminderLog', 'nextVisitSuggestedDate', 'loyaltyPointsAwarded',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.salonId is string && data.salonId.size() >= 1 && data.salonId.size() <= 64 && data.salonId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidId(data.customerId)
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.customerPhone is string && data.customerPhone.size() >= 1 && data.customerPhone.size() <= 40
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.startTime is string && data.startTime.size() == 5 && data.startTime.matches('^\\d{2}:\\d{2}$')
+        && data.durationMinutes is number && data.durationMinutes >= 15 && data.durationMinutes <= 600
+        && data.serviceId is string && data.serviceId.size() >= 1 && data.serviceId.size() <= 128
+        && data.serviceName is string && data.serviceName.size() >= 1 && data.serviceName.size() <= 240
+        && (!('services' in data) || (data.services is list && data.services.size() <= 10 && (data.services.size() == 0 || data.services[0] is map)))
+        && data.priceBam is number && data.priceBam >= 0 && data.priceBam <= 10000
+        && (!('discountBam' in data) || (data.discountBam is number && data.discountBam >= 0 && data.discountBam <= 10000))
+        && (!('finalAmountBam' in data) || (data.finalAmountBam is number && data.finalAmountBam >= 0 && data.finalAmountBam <= 10000))
+        && (!('paidAmountBam' in data) || (data.paidAmountBam is number && data.paidAmountBam >= 0 && data.paidAmountBam <= 10000))
+        && (!('paymentStatus' in data) || (data.paymentStatus in ['nije_placeno', 'djelimicno', 'placeno']))
+        && (!('paymentMethod' in data) || (data.paymentMethod in ['gotovina', 'kartica', 'drugo']))
+        && (!('payments' in data) || (data.payments is list && data.payments.size() <= 10 && (data.payments.size() == 0 || data.payments[0] is map)))
+        && isValidId(data.employeeId)
+        && data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 80
+        && data.status in ['zakazano', 'potvrdjeno', 'u_toku', 'zavrseno', 'otkazano', 'nije_dosao']
+        && (!('actualStartTime' in data) || (data.actualStartTime is string && data.actualStartTime.size() <= 5))
+        && (!('actualStartTimestamp' in data) || (data.actualStartTimestamp is number && data.actualStartTimestamp >= 0))
+        && (!('actualEndTime' in data) || (data.actualEndTime is string && data.actualEndTime.size() <= 5))
+        && (!('delayMinutes' in data) || (data.delayMinutes is number && data.delayMinutes >= 0 && data.delayMinutes <= 300))
+        && (!('cancellationReason' in data) || (data.cancellationReason is string && data.cancellationReason.size() <= 400))
+        && data.note is string && data.note.size() <= 1000
+        && (!('treatmentDetails' in data) || isValidTreatmentDetails(data.treatmentDetails))
+        && (!('treatmentFormulas' in data) || (data.treatmentFormulas is list && data.treatmentFormulas.size() <= 6 && (data.treatmentFormulas.size() == 0 || data.treatmentFormulas[0] is map)))
+        && (!('materialUsages' in data) || (data.materialUsages is list && data.materialUsages.size() <= 10 && (data.materialUsages.size() == 0 || data.materialUsages[0] is map)))
+        && (!('reminderLog' in data) || isValidReminderLog(data.reminderLog))
+        && (!('nextVisitSuggestedDate' in data) || (data.nextVisitSuggestedDate is string && data.nextVisitSuggestedDate.size() <= 10))
+        && (!('loyaltyPointsAwarded' in data) || (data.loyaltyPointsAwarded is number && data.loyaltyPointsAwarded >= 0 && data.loyaltyPointsAwarded <= 10000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidService(data) {
+      return data.keys().hasAll(['id', 'salonId', 'name', 'defaultDurationMinutes', 'defaultPriceBam', 'category', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'salonId', 'name', 'defaultDurationMinutes', 'defaultPriceBam',
+          'category', 'description', 'recommendedIntervalDays', 'active', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.salonId is string && data.salonId.size() >= 1 && data.salonId.size() <= 64 && data.salonId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.defaultDurationMinutes is number && data.defaultDurationMinutes >= 15 && data.defaultDurationMinutes <= 600
+        && data.defaultPriceBam is number && data.defaultPriceBam >= 0 && data.defaultPriceBam <= 10000
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && (!('description' in data) || (data.description is string && data.description.size() <= 400))
+        && (!('recommendedIntervalDays' in data) || (data.recommendedIntervalDays is number && data.recommendedIntervalDays >= 0 && data.recommendedIntervalDays <= 365))
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMaterial(data) {
+      return data.keys().hasAll(['id', 'salonId', 'name', 'brand', 'category', 'quantity', 'unit', 'minThreshold', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'salonId', 'name', 'brand', 'category', 'quantity', 'unit',
+          'minThreshold', 'purchasePriceBam', 'lastPurchaseDate', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.salonId is string && data.salonId.size() >= 1 && data.salonId.size() <= 64 && data.salonId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.brand is string && data.brand.size() <= 80
+        && data.category is string && data.category.size() <= 60
+        && data.quantity is number && data.quantity >= 0 && data.quantity <= 1000000
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 20
+        && data.minThreshold is number && data.minThreshold >= 0 && data.minThreshold <= 100000
+        && (!('purchasePriceBam' in data) || (data.purchasePriceBam is number && data.purchasePriceBam >= 0 && data.purchasePriceBam <= 100000))
+        && (!('lastPurchaseDate' in data) || (data.lastPurchaseDate is string && data.lastPurchaseDate.size() <= 10))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 400))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['salonId', 'salonName', 'city', 'address', 'workingHours', 'slotIntervalMinutes', 'notificationsEnabled', 'reminderMinutesBefore', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'salonId', 'salonName', 'city', 'address', 'workingHours', 'slotIntervalMinutes',
+          'notificationsEnabled', 'reminderMinutesBefore', 'loyaltySettings', 'createdAt', 'updatedAt'
+        ])
+        && data.salonId is string && data.salonId.size() >= 1 && data.salonId.size() <= 64 && data.salonId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.salonName is string && data.salonName.size() >= 1 && data.salonName.size() <= 100
+        && data.city is string && data.city.size() <= 80
+        && data.address is string && data.address.size() <= 160
+        && data.workingHours is map
+        && data.slotIntervalMinutes in [15, 30]
+        && data.notificationsEnabled is bool
+        && data.reminderMinutesBefore is number && data.reminderMinutesBefore >= 5 && data.reminderMinutesBefore <= 1440
+        && (!('loyaltySettings' in data) || data.loyaltySettings is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Collection: users
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUser(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isBootstrappedAdmin() || (incoming().role == 'stylist' && incoming().active == true));
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().active == existing().active && incoming().salonId == existing().salonId && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Collection: employees
+    match /employees/{employeeId} {
+      allow get: if isValidId(employeeId) && isSalonStaff(existing().salonId);
+      allow list: if isSalonStaff(resource.data.salonId);
+      allow create: if isValidId(employeeId)
+        && isValidEmployee(incoming())
+        && incoming().id == employeeId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(employeeId)
+        && isValidEmployee(incoming())
+        && incoming().id == existing().id
+        && incoming().salonId == existing().salonId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(employeeId) && isAdmin();
+    }
+
+    // Collection: customers
+    match /customers/{customerId} {
+      allow get: if isValidId(customerId) && isSalonStaff(existing().salonId);
+      allow list: if isSalonStaff(resource.data.salonId);
+      allow create: if isValidId(customerId)
+        && isValidCustomer(incoming())
+        && incoming().id == customerId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isSalonStaff(incoming().salonId)
+        && (!('loyaltyPoints' in incoming()) || incoming().loyaltyPoints == 0);
+      allow update: if isValidId(customerId)
+        && isValidCustomer(incoming())
+        && incoming().id == existing().id
+        && incoming().salonId == existing().salonId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isSalonStaff(existing().salonId)
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['firstName', 'lastName', 'phone', 'notes', 'preferences', 'birthDate', 'firstVisitDate', 'loyaltyPoints', 'updatedAt'])
+        );
+      allow delete: if isValidId(customerId) && isAdmin();
+    }
+
+    // Collection: appointments
+    match /appointments/{appointmentId} {
+      allow get: if isValidId(appointmentId) && isSalonStaff(existing().salonId);
+      allow list: if isSalonStaff(resource.data.salonId);
+      allow create: if isValidId(appointmentId)
+        && isValidAppointment(incoming())
+        && incoming().id == appointmentId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isSalonStaff(incoming().salonId);
+      allow update: if isValidId(appointmentId)
+        && isValidAppointment(incoming())
+        && incoming().id == existing().id
+        && incoming().salonId == existing().salonId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isSalonStaff(existing().salonId)
+        && (
+          isAdmin() ||
+          (
+            !(existing().status in ['otkazano', 'nije_dosao']) && (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'actualStartTime', 'actualStartTimestamp', 'actualEndTime',
+                'delayMinutes', 'cancellationReason', 'priceBam', 'discountBam',
+                'finalAmountBam', 'paidAmountBam', 'paymentStatus', 'paymentMethod', 'payments',
+                'services', 'serviceId', 'serviceName', 'durationMinutes',
+                'treatmentDetails', 'treatmentFormulas', 'materialUsages',
+                'reminderLog', 'nextVisitSuggestedDate', 'loyaltyPointsAwarded', 'updatedAt'
+              ]) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'customerId', 'customerName', 'customerPhone', 'date', 'startTime',
+                'durationMinutes', 'serviceId', 'serviceName', 'services', 'priceBam',
+                'discountBam', 'finalAmountBam', 'paidAmountBam', 'paymentStatus',
+                'paymentMethod', 'payments', 'employeeId', 'employeeName', 'status',
+                'actualStartTime', 'actualStartTimestamp', 'actualEndTime',
+                'delayMinutes', 'cancellationReason', 'note',
+                'treatmentDetails', 'treatmentFormulas', 'materialUsages',
+                'reminderLog', 'nextVisitSuggestedDate', 'loyaltyPointsAwarded', 'updatedAt'
+              ])
+            )
+          )
+        );
+      allow delete: if isValidId(appointmentId) && isAdmin();
+    }
+
+    // Collection: services
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId) && isSalonStaff(existing().salonId);
+      allow list: if isSalonStaff(resource.data.salonId);
+      allow create: if isValidId(serviceId)
+        && isValidService(incoming())
+        && incoming().id == serviceId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(serviceId)
+        && isValidService(incoming())
+        && incoming().id == existing().id
+        && incoming().salonId == existing().salonId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(serviceId) && isAdmin();
+    }
+
+    // Collection: materials
+    match /materials/{materialId} {
+      allow get: if isValidId(materialId) && isSalonStaff(existing().salonId);
+      allow list: if isSalonStaff(resource.data.salonId);
+      allow create: if isValidId(materialId)
+        && isValidMaterial(incoming())
+        && incoming().id == materialId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(materialId)
+        && isValidMaterial(incoming())
+        && incoming().id == existing().id
+        && incoming().salonId == existing().salonId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isSalonStaff(existing().salonId)
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedAt'])
+        );
+      allow delete: if isValidId(materialId) && isAdmin();
+    }
+
+    // Collection: settings
+    match /settings/{salonId} {
+      allow get: if isValidId(salonId) && isSalonStaff(salonId);
+      allow list: if isSalonStaff(resource.data.salonId);
+      allow create: if isValidId(salonId)
+        && isValidSettings(incoming())
+        && incoming().salonId == salonId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(salonId)
+        && isValidSettings(incoming())
+        && incoming().salonId == existing().salonId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if false;
+    }
+  }
+}

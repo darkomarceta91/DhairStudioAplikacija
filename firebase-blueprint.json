@@ -1,0 +1,192 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated salon staff account with workspace binding and RBAC role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["owner", "stylist"] },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "role", "salonId", "active", "createdAt", "updatedAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Salon employee profile and weekly schedule with optional breaks.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["owner", "stylist"] },
+        "title": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "avatar": { "type": "string", "maxLength": 300 },
+        "active": { "type": "boolean" },
+        "schedule": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "salonId", "name", "role", "title", "phone", "avatar", "active", "schedule", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Salon client record with contact info, notes, preferences, birthday, and loyalty points.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firstName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "lastName": { "type": "string", "maxLength": 60 },
+        "phone": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "preferences": { "type": "string", "maxLength": 600 },
+        "birthDate": { "type": "string", "maxLength": 10 },
+        "firstVisitDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "loyaltyPoints": { "type": "number" },
+        "loyaltyAdjustments": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "salonId", "firstName", "lastName", "phone", "notes", "firstVisitDate", "createdAt", "updatedAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Scheduled hair salon appointment with services, treatment formulas, payment status, and reminder log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerPhone": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "startTime": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^\\d{2}:\\d{2}$" },
+        "durationMinutes": { "type": "number" },
+        "serviceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "serviceName": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "services": { "type": "array" },
+        "priceBam": { "type": "number" },
+        "discountBam": { "type": "number" },
+        "finalAmountBam": { "type": "number" },
+        "paidAmountBam": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["nije_placeno", "djelimicno", "placeno"] },
+        "paymentMethod": { "type": "string", "enum": ["gotovina", "kartica", "drugo"] },
+        "payments": { "type": "array" },
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["zakazano", "potvrdjeno", "u_toku", "zavrseno", "otkazano", "nije_dosao"] },
+        "actualStartTime": { "type": "string", "maxLength": 5 },
+        "actualStartTimestamp": { "type": "number" },
+        "actualEndTime": { "type": "string", "maxLength": 5 },
+        "delayMinutes": { "type": "number" },
+        "cancellationReason": { "type": "string", "maxLength": 400 },
+        "note": { "type": "string", "maxLength": 1000 },
+        "treatmentDetails": { "type": "object" },
+        "treatmentFormulas": { "type": "array" },
+        "materialUsages": { "type": "array" },
+        "reminderLog": { "type": "object" },
+        "nextVisitSuggestedDate": { "type": "string", "maxLength": 10 },
+        "loyaltyPointsAwarded": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "salonId", "customerId", "customerName", "customerPhone", "date", "startTime", "durationMinutes", "serviceId", "serviceName", "priceBam", "employeeId", "employeeName", "status", "note", "createdAt", "updatedAt"]
+    },
+    "ServiceItem": {
+      "title": "ServiceItem",
+      "description": "Hair salon service catalog item with duration, BAM price, description, and return interval.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "defaultDurationMinutes": { "type": "number" },
+        "defaultPriceBam": { "type": "number" },
+        "category": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 400 },
+        "recommendedIntervalDays": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "salonId", "name", "defaultDurationMinutes", "defaultPriceBam", "category", "active", "createdAt", "updatedAt"]
+    },
+    "MaterialItem": {
+      "title": "MaterialItem",
+      "description": "Hair dye and salon inventory item with purchase price, date, and notes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "brand": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 60 },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 20 },
+        "minThreshold": { "type": "number" },
+        "purchasePriceBam": { "type": "number" },
+        "lastPurchaseDate": { "type": "string", "maxLength": 10 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "salonId", "name", "brand", "category", "quantity", "unit", "minThreshold", "createdAt", "updatedAt"]
+    },
+    "SalonSettings": {
+      "title": "SalonSettings",
+      "description": "Salon working hours, slot intervals, notification configuration, and loyalty program settings.",
+      "type": "object",
+      "properties": {
+        "salonId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salonName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "city": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 160 },
+        "workingHours": { "type": "object" },
+        "slotIntervalMinutes": { "type": "number" },
+        "notificationsEnabled": { "type": "boolean" },
+        "reminderMinutesBefore": { "type": "number" },
+        "loyaltySettings": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["salonId", "salonName", "city", "address", "workingHours", "slotIntervalMinutes", "notificationsEnabled", "reminderMinutesBefore", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Staff accounts with salonId and role (owner or stylist)."
+    },
+    "/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Salon stylists and working schedules."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Salon customer directory."
+    },
+    "/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Salon appointments, hair color formulas, payments, and reminder logs."
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/ServiceItem" },
+      "description": "Salon service catalog."
+    },
+    "/materials/{materialId}": {
+      "schema": { "$ref": "#/entities/MaterialItem" },
+      "description": "Salon material and hair dye stock."
+    },
+    "/settings/{salonId}": {
+      "schema": { "$ref": "#/entities/SalonSettings" },
+      "description": "Salon operational settings, working hours, and loyalty rules."
+    }
+  }
+}

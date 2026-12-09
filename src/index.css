@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: "Cormorant Garamond", Georgia, serif;
+    --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --salon-ivory: #FAF7F2;
+    --salon-cream: #F3EDE3;
+    --salon-card: #FFFFFF;
+    --salon-charcoal: #221F1D;
+    --salon-taupe: #6E655F;
+    --salon-blush: #C4797F;
+    --salon-blush-soft: #F9EBEC;
+    --salon-gold: #B5915B;
+    --salon-gold-soft: #F7F1E4;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--salon-ivory);
+    color: var(--salon-charcoal);
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Custom subtle scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(110, 101, 95, 0.22);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(110, 101, 95, 0.4);
+}
