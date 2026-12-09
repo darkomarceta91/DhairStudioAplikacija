@@ -139,8 +139,10 @@ fun SignInScreen(
 }
 
 private sealed class TodayTimelineItem {
-    data class AptItem(val sortMinutes: Int, val appointment: Appointment) : TodayTimelineItem()
-    data class GapItem(val sortMinutes: Int, val gap: TimelineGap) : TodayTimelineItem()
+    abstract val sortMinutes: Int
+
+    data class AptItem(override val sortMinutes: Int, val appointment: Appointment) : TodayTimelineItem()
+    data class GapItem(override val sortMinutes: Int, val gap: TimelineGap) : TodayTimelineItem()
 }
 
 @Composable
@@ -220,7 +222,7 @@ fun TodayScreen(
         gaps.forEach { gap ->
             merged.add(TodayTimelineItem.GapItem(SalonFormatters.timeToMinutes(gap.startTime), gap))
         }
-        merged.sortedBy { it.sortMinutes }
+        merged.sortedBy { item: TodayTimelineItem -> item.sortMinutes }
     }
 
     val activeEmployees = remember(state.employees) { state.employees.filter { it.active } }

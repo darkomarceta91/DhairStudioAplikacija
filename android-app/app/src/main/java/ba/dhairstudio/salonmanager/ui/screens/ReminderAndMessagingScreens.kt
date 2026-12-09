@@ -398,7 +398,7 @@ fun MessagesScreen(
                         it.statusEnum() == AppointmentStatus.POTVRDJENO ||
                         it.statusEnum() == AppointmentStatus.U_TOKU)
             }
-            .sortedWith(compareBy({ it.date }, { it.startTime }))
+            .sortedWith(compareBy<Appointment>({ it.date }, { it.startTime }))
     }
 
     val filteredApts = remember(upcomingApts, search) {
