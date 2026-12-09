@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -18,7 +18,6 @@ import {
 import {
   auth,
   db,
-  googleProvider,
   handleFirestoreError,
   OperationType,
 } from '../firebase';
@@ -93,7 +92,6 @@ export interface BackupImportPreview {
 interface SalonContextValue {
   authReady: boolean;
   firebaseUser: User | null;
-  authError: string | null;
   syncError: string | null;
   clearSyncError: () => void;
   dataLoading: boolean;
@@ -109,8 +107,6 @@ interface SalonContextValue {
   pendingReminderIsAuto: boolean;
   openReminderModalFor: (apt: Appointment) => void;
   dismissPendingReminder: () => void;
-  signInWithGoogle: () => Promise<void>;
-  signOutUser: () => Promise<void>;
   setCurrentUserId: (id: string) => void;
   findCustomerByPhone: (phone: string) => Customer | undefined;
   addAppointment: (
@@ -263,7 +259,6 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [authReady, setAuthReady] = useState(false);
   const [userProfileReady, setUserProfileReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [authError, setAuthError] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [dataLoading, setDataLoading] = useState(false);
   const [servicesLoaded, setServicesLoaded] = useState(false);
@@ -702,20 +697,6 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, [authReady, userProfileReady, uid, servicesLoaded, services, firebaseUser, currentUser.role]);
 
-  const signInWithGoogle = async () => {
-    setAuthError(null);
-    try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Prijava nije uspjela.';
-      setAuthError(msg);
-    }
-  };
-
-  const signOutUser = async () => {
-    await signOut(auth);
-  };
-
   const findCustomerByPhone = (phone: string): Customer | undefined => {
     const targetDigits = normalizePhoneDigits(phone);
     if (!targetDigits || targetDigits.length < 6) return undefined;
@@ -727,6 +708,14 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     operationType: OperationType,
     path: string
   ) => {
+    if (!auth.currentUser) {
+      promise.catch(() => {});
+      const msg =
+        'Nema aktivne Firebase sesije na ovom uređaju — izmjena nije upisana u zaštićenu bazu.';
+      setSyncError(msg);
+      throw new Error(msg);
+    }
+
     const handleErr = (err: unknown): never => {
       const raw = err instanceof Error ? err.message : String(err);
       setSyncError(`Čuvanje nije uspjelo (${path}): ${raw}`);
@@ -1971,7 +1960,6 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       value={{
         authReady,
         firebaseUser,
-        authError,
         syncError,
         clearSyncError: () => setSyncError(null),
         dataLoading,
@@ -1993,8 +1981,6 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setPendingReminderAppointment(null);
           setPendingReminderIsAuto(false);
         },
-        signInWithGoogle,
-        signOutUser,
         setCurrentUserId,
         findCustomerByPhone,
         addAppointment,

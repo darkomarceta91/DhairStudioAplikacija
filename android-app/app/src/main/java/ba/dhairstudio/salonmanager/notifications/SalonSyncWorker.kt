@@ -42,7 +42,7 @@ class SalonSyncWorker(
         if (user == null || !user.isEmailVerified) {
             localStore.recordSyncResult(
                 success = false,
-                statusLabel = "Potrebna Google prijava za pozadinsku sinhronizaciju",
+                statusLabel = "Nema aktivne Firebase sesije za pozadinsku sinhronizaciju",
                 errorMessage = null
             )
             return Result.success()

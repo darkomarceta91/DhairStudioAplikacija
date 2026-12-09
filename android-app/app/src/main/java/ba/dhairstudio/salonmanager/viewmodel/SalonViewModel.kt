@@ -1,7 +1,6 @@
 package ba.dhairstudio.salonmanager.viewmodel
 
 import android.app.Application
-import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ba.dhairstudio.salonmanager.BuildConfig
@@ -28,8 +27,8 @@ import kotlin.math.round
 
 data class SalonUiState(
     val isLoading: Boolean = true,
-    val isSigningIn: Boolean = false,
-    val isSignedIn: Boolean = false,
+    val isAuthChecking: Boolean = true,
+    val hasActiveFirebaseSession: Boolean = false,
     val currentUser: StaffUser? = null,
     val appointments: List<Appointment> = emptyList(),
     val customers: List<Customer> = emptyList(),
@@ -48,7 +47,6 @@ data class SalonUiState(
         lastSyncError = null
     ),
     val scheduledAlarms: List<ScheduledAlarmRecord> = emptyList(),
-    val authError: String? = null,
     val syncError: String? = null,
     val statusMessage: String? = null
 ) {
@@ -95,8 +93,8 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update {
                         SalonUiState(
                             isLoading = false,
-                            isSignedIn = false,
-                            authError = it.authError,
+                            isAuthChecking = false,
+                            hasActiveFirebaseSession = false,
                             reminderPermissions = NotificationHelper.getPermissionStatus(appContext),
                             reminderPrefsState = localStore.getPreferencesState(),
                             scheduledAlarms = localStore.getScheduledAlarms()
@@ -106,8 +104,8 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update {
                         it.copy(
                             isLoading = true,
-                            isSignedIn = true,
-                            authError = null,
+                            isAuthChecking = false,
+                            hasActiveFirebaseSession = true,
                             syncError = null
                         )
                     }
@@ -115,10 +113,10 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
                         .onSuccess { profile ->
                             _uiState.update {
                                 it.copy(
-                                    isSignedIn = true,
+                                    isAuthChecking = false,
+                                    hasActiveFirebaseSession = true,
                                     currentUser = profile,
-                                    isLoading = false,
-                                    authError = null
+                                    isLoading = false
                                 )
                             }
                             SalonSyncWorker.schedulePeriodicSync(appContext)
@@ -129,7 +127,8 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
                             _uiState.update {
                                 it.copy(
                                     isLoading = false,
-                                    isSignedIn = true,
+                                    isAuthChecking = false,
+                                    hasActiveFirebaseSession = true,
                                     currentUser = null,
                                     syncError = msg
                                 )
@@ -277,31 +276,16 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(statusMessage = "Testna obavijest je poslana na uređaj.") }
     }
 
-    fun signInWithGoogle(activityContext: Context) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isSigningIn = true, authError = null, syncError = null) }
-            firebaseService.signInWithGoogle(activityContext)
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            isSigningIn = false,
-                            authError = err.localizedMessage ?: "Google prijava nije uspjela."
-                        )
-                    }
-                }
-                .onSuccess {
-                    _uiState.update { it.copy(isSigningIn = false, authError = null) }
-                }
+    private fun requireActiveSession(): Boolean {
+        if (firebaseService.auth.currentUser == null) {
+            _uiState.update {
+                it.copy(
+                    syncError = "Nema aktivne Firebase sesije na ovom uređaju — izmjena nije upisana u zaštićenu bazu."
+                )
+            }
+            return false
         }
-    }
-
-    fun signOut(context: Context) {
-        viewModelScope.launch {
-            streamsJob?.cancel()
-            SalonSyncWorker.cancelAllSyncWork(appContext)
-            reminderScheduler.cancelAllAlarms()
-            firebaseService.signOut(context)
-        }
+        return true
     }
 
     fun findCustomerByPhone(phone: String): Customer? {
@@ -329,6 +313,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
         lastNameIfNew: String = "",
         onCreated: (Appointment, Boolean) -> Unit = { _, _ -> }
     ) {
+        if (!requireActiveSession()) return
         if (hasConflict(draft)) {
             _uiState.update { it.copy(syncError = "Odabrana frizerka već ima termin u tom periodu.") }
             return
@@ -421,6 +406,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateAppointmentPartial(appointmentId: String, changedFields: Map<String, Any>) {
+        if (!requireActiveSession()) return
         viewModelScope.launch {
             repository.updateAppointmentFields(appointmentId, changedFields)
                 .onSuccess {
@@ -435,6 +421,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startTreatment(appointment: Appointment) {
+        if (!requireActiveSession()) return
         viewModelScope.launch {
             repository.startTreatment(appointment)
                 .onSuccess {
@@ -459,6 +446,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
         request: CheckoutRequest,
         onCompleted: (Double, String?) -> Unit = { _, _ -> }
     ) {
+        if (!requireActiveSession()) return
         viewModelScope.launch {
             repository.completeTreatmentAndCheckout(request)
                 .onSuccess { pointsEarned ->
@@ -487,6 +475,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
         method: PaymentMethod,
         note: String
     ) {
+        if (!requireActiveSession()) return
         viewModelScope.launch {
             val state = _uiState.value
             val cust = state.customers.firstOrNull { it.id == appointment.customerId }
@@ -518,6 +507,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
         finalPriceBam: Double? = null,
         treatmentDetails: TreatmentFormula? = null
     ) {
+        if (!requireActiveSession()) return
         viewModelScope.launch {
             repository.updateAppointmentStatus(appointmentId, status, finalPriceBam, treatmentDetails)
                 .onSuccess {
@@ -536,6 +526,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteAppointment(appointmentId: String) {
+        if (!requireActiveSession()) return
         viewModelScope.launch {
             repository.deleteAppointment(appointmentId)
                 .onSuccess {
@@ -596,6 +587,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     // ── Customers ────────────────────────────────────────────────────────────────────────────
 
     fun createCustomer(customer: Customer, onCreated: (String) -> Unit = {}) {
+        if (!requireActiveSession()) return
         viewModelScope.launch {
             val salonId = _uiState.value.currentUser?.salonId ?: BuildConfig.SALON_ID
             repository.createCustomer(customer.copy(salonId = salonId))
@@ -610,6 +602,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateCustomerFields(customerId: String, fields: Map<String, Any>) {
+        if (!requireActiveSession()) return
         viewModelScope.launch {
             repository.updateCustomerFields(customerId, fields)
                 .onSuccess {
@@ -622,6 +615,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun adjustCustomerLoyaltyPoints(customer: Customer, delta: Double, reason: String) {
+        if (!requireActiveSession()) return
         viewModelScope.launch {
             repository.adjustCustomerLoyaltyPoints(customer, delta, reason)
                 .onSuccess {
@@ -636,6 +630,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     // ── Services ─────────────────────────────────────────────────────────────────────────────
 
     fun createService(service: ServiceItem) {
+        if (!requireActiveSession()) return
         viewModelScope.launch {
             val salonId = _uiState.value.currentUser?.salonId ?: BuildConfig.SALON_ID
             repository.createService(service.copy(salonId = salonId))
@@ -649,6 +644,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateServiceFields(serviceId: String, fields: Map<String, Any>) {
+        if (!requireActiveSession()) return
         viewModelScope.launch {
             repository.updateServiceFields(serviceId, fields)
                 .onSuccess {
@@ -661,6 +657,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteService(serviceId: String) {
+        if (!requireActiveSession()) return
         viewModelScope.launch {
             repository.deleteService(serviceId)
                 .onSuccess {
@@ -673,6 +670,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun seedStarterServices() {
+        if (!requireActiveSession()) return
         viewModelScope.launch {
             val salonId = _uiState.value.currentUser?.salonId ?: BuildConfig.SALON_ID
             repository.seedMissingStarterServices(salonId)
@@ -689,6 +687,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     // ── Employees ────────────────────────────────────────────────────────────────────────────
 
     fun createEmployee(employee: Employee) {
+        if (!requireActiveSession()) return
         viewModelScope.launch {
             val salonId = _uiState.value.currentUser?.salonId ?: BuildConfig.SALON_ID
             repository.createEmployee(employee.copy(salonId = salonId))
@@ -702,6 +701,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateEmployeeFields(employeeId: String, fields: Map<String, Any>) {
+        if (!requireActiveSession()) return
         viewModelScope.launch {
             repository.updateEmployeeFields(employeeId, fields)
                 .onSuccess {
@@ -714,6 +714,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateEmployeeSchedule(employeeId: String, schedule: Map<String, DaySchedule>) {
+        if (!requireActiveSession()) return
         viewModelScope.launch {
             repository.updateEmployeeSchedule(employeeId, schedule)
                 .onSuccess {
@@ -728,6 +729,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     // ── Materials ────────────────────────────────────────────────────────────────────────────
 
     fun createMaterial(material: MaterialItem) {
+        if (!requireActiveSession()) return
         viewModelScope.launch {
             val salonId = _uiState.value.currentUser?.salonId ?: BuildConfig.SALON_ID
             repository.createMaterial(material.copy(salonId = salonId))
@@ -741,6 +743,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateMaterialQuantity(materialId: String, newQuantity: Double) {
+        if (!requireActiveSession()) return
         viewModelScope.launch {
             repository.updateMaterialQuantity(materialId, newQuantity)
                 .onFailure { err ->
@@ -750,6 +753,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun restockMaterial(material: MaterialItem, addQty: Double, addCostBam: Double?) {
+        if (!requireActiveSession()) return
         if (addQty <= 0.0) return
         viewModelScope.launch {
             val newQty = round((material.quantity + addQty) * 100.0) / 100.0
@@ -774,6 +778,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteMaterial(materialId: String) {
+        if (!requireActiveSession()) return
         viewModelScope.launch {
             repository.deleteMaterial(materialId)
                 .onSuccess {
@@ -881,6 +886,11 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     fun todayDate(): String = SalonFormatters.todayIso()
 
     fun clearMessages() {
-        _uiState.update { it.copy(authError = null, syncError = null, statusMessage = null) }
+        _uiState.update {
+            it.copy(
+                syncError = null,
+                statusMessage = null
+            )
+        }
     }
 }

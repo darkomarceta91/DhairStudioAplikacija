@@ -165,7 +165,7 @@ class SalonRepository(private val firebase: FirebaseService) {
 
     suspend fun ensureUserProfile(user: FirebaseUser): Result<StaffUser> = runCatching {
         if (!user.isEmailVerified) {
-            error("Google email adresa nije verifikovana.")
+            error("E-mail adresa naloga nije verifikovana.")
         }
         val userRef = db.collection("users").document(user.uid)
         val snap = userRef.get().await()

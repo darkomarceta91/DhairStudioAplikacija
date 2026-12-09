@@ -26,11 +26,6 @@ android {
             "SALON_ID",
             "\"dhair-banjaluka\""
         )
-        buildConfigField(
-            "String",
-            "GOOGLE_WEB_CLIENT_ID",
-            "\"299994437013-c1dmh3916sdq444hlpr4rvb7qea3mrm6.apps.googleusercontent.com\""
-        )
     }
 
     buildTypes {
@@ -72,11 +67,6 @@ dependencies {
 
     // Background sync (Spark-compatible periodic Firestore sync)
     implementation("androidx.work:work-runtime-ktx:2.9.1")
-
-    // Google Sign-In via Credential Manager
-    implementation("androidx.credentials:credentials:1.3.0")
-    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
-    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 
     // Firebase Free Spark Plan (Auth + Cloud Firestore with offline cache)
     implementation(platform("com.google.firebase:firebase-bom:33.5.1"))

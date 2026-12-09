@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import ba.dhairstudio.salonmanager.data.model.AppointmentStatus
 import ba.dhairstudio.salonmanager.ui.theme.*
-import ba.dhairstudio.salonmanager.utils.SalonFormatters
 import ba.dhairstudio.salonmanager.viewmodel.SalonUiState
 
 enum class MoreDestination {
@@ -53,8 +52,7 @@ private data class MoreMenuTile(
 @Composable
 fun MoreMenuScreen(
     state: SalonUiState,
-    onSelectDestination: (MoreDestination) -> Unit,
-    onSignOut: () -> Unit
+    onSelectDestination: (MoreDestination) -> Unit
 ) {
     val openDebts = state.appointments.filter {
         it.statusEnum() == AppointmentStatus.ZAVRSENO && it.effectiveDebtAmountBam() > 0.0
@@ -131,11 +129,18 @@ fun MoreMenuScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Moduli salona", style = MaterialTheme.typography.titleLarge)
-                state.currentUser?.let { u ->
+                val u = state.currentUser
+                if (u != null) {
                     Text(
                         text = "${u.name} · ${if (u.isOwner) "Vlasnica" else "Frizerka"}",
                         style = MaterialTheme.typography.bodySmall,
                         color = SalonGold
+                    )
+                } else if (!state.hasActiveFirebaseSession) {
+                    Text(
+                        text = "Nema aktivne Firebase sesije · Cloud baza je zaštićena",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SalonAmberText
                     )
                 }
             }
@@ -185,17 +190,5 @@ fun MoreMenuScreen(
             }
         }
 
-        item {
-            OutlinedButton(
-                onClick = onSignOut,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = SalonRedText),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp)
-            ) {
-                Text("Odjavi se (${SalonFormatters.formatDateDMY(SalonFormatters.todayIso())})")
-            }
-        }
     }
 }

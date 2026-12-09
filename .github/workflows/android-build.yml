@@ -95,8 +95,20 @@ jobs:
           with open(out_path, "w", encoding="utf-8") as f:
               json.dump(parsed, f, indent=2)
 
-          print("Firebase configuration verified.")
+          print("Firebase configuration verified (project_id=acquired-direction-nv85f, package=ba.dhairstudio.salonmanager).")
           PY
+
+      - name: Restore optional persistent debug keystore
+        env:
+          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
+            mkdir -p "$HOME/.android"
+            echo "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
+            echo "Restored persistent ~/.android/debug.keystore from ANDROID_DEBUG_KEYSTORE_BASE64."
+          else
+            echo "INFO: ANDROID_DEBUG_KEYSTORE_BASE64 not set; Gradle will generate an ephemeral debug.keystore for this run."
+          fi
 
       - name: Compile Kotlin and build Debug APK
         working-directory: android-app
@@ -108,7 +120,7 @@ jobs:
             gradle compileDebugKotlin assembleDebug --no-daemon --stacktrace --console=plain
           fi
 
-      - name: Verify Debug APK
+      - name: Verify Debug APK and print SHA-1 / SHA-256
         run: |
           APK_PATH="android-app/app/build/outputs/apk/debug/app-debug.apk"
 
@@ -118,7 +130,48 @@ jobs:
           fi
 
           ls -lh "$APK_PATH"
-          keytool -printcert -jarfile "$APK_PATH" | grep -E "Owner:|Issuer:|SHA1:|SHA256:" || true
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "ERROR: apksigner not found under $ANDROID_HOME/build-tools."
+            exit 1
+          fi
+
+          CERT_OUTPUT=$("$APKSIGNER" verify --print-certs "$APK_PATH")
+          echo "$CERT_OUTPUT"
+
+          python3 - "$CERT_OUTPUT" <<'PY'
+          import os
+          import re
+          import sys
+
+          cert_output = sys.argv[1]
+          sha1_match = re.search(r"SHA-1 digest:\s*([0-9a-fA-F]+)", cert_output)
+          sha256_match = re.search(r"SHA-256 digest:\s*([0-9a-fA-F]+)", cert_output)
+
+          if not sha1_match or not sha256_match:
+              print("ERROR: Could not extract SHA-1 / SHA-256 from apksigner output.", file=sys.stderr)
+              sys.exit(1)
+
+          sha1_raw = sha1_match.group(1).lower()
+          sha256_raw = sha256_match.group(1).lower()
+          sha1_colon = ":".join(sha1_raw[i:i+2].upper() for i in range(0, len(sha1_raw), 2))
+          sha256_colon = ":".join(sha256_raw[i:i+2].upper() for i in range(0, len(sha256_raw), 2))
+
+          print("====================================================")
+          print("APK SIGNING CERTIFICATES (ba.dhairstudio.salonmanager)")
+          print(f"SHA-1  : {sha1_colon}")
+          print(f"SHA-256: {sha256_colon}")
+          print("====================================================")
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as s:
+                  s.write("## Android Debug APK Signing Certificate\n\n")
+                  s.write("- **Package:** `ba.dhairstudio.salonmanager`\n")
+                  s.write(f"- **SHA-1:** `{sha1_colon}`\n")
+                  s.write(f"- **SHA-256:** `{sha256_colon}`\n")
+          PY
 
       - name: Remove temporary google-services.json
         if: always()

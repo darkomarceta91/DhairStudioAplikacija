@@ -32,6 +32,8 @@ import ba.dhairstudio.salonmanager.data.model.PaymentMethod
 import ba.dhairstudio.salonmanager.notifications.NotificationHelper
 import ba.dhairstudio.salonmanager.ui.screens.*
 import ba.dhairstudio.salonmanager.ui.theme.DHairStudioTheme
+import ba.dhairstudio.salonmanager.ui.theme.SalonAmberSoft
+import ba.dhairstudio.salonmanager.ui.theme.SalonAmberText
 import ba.dhairstudio.salonmanager.ui.theme.SalonBlush
 import ba.dhairstudio.salonmanager.ui.theme.SalonIvory
 import ba.dhairstudio.salonmanager.ui.theme.SalonRedSoft
@@ -94,11 +96,18 @@ class MainActivity : ComponentActivity() {
                     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                 }
 
-                if (!uiState.isSignedIn) {
-                    SignInScreen(
-                        state = uiState,
-                        onGoogleSignIn = { vm.signInWithGoogle(this@MainActivity) }
-                    )
+                if (uiState.isAuthChecking) {
+                    Surface(
+                        color = SalonIvory,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "Učitavanje salona...",
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                        }
+                    }
                 } else {
                     MainScaffold(
                         vm = vm,
@@ -108,8 +117,7 @@ class MainActivity : ComponentActivity() {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                 requestNotifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                             }
-                        },
-                        onSignOut = { vm.signOut(this@MainActivity) }
+                        }
                     )
                 }
             }
@@ -137,8 +145,7 @@ private fun MainScaffold(
     vm: SalonViewModel,
     pendingDeepLink: NotificationDeepLink?,
     onConsumeDeepLink: () -> Unit,
-    onRequestNotifPermission: () -> Unit,
-    onSignOut: () -> Unit
+    onRequestNotifPermission: () -> Unit
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -243,6 +250,23 @@ private fun MainScaffold(
                 .padding(padding)
                 .fillMaxSize()
         ) {
+            if (!state.isAuthChecking && !state.hasActiveFirebaseSession) {
+                Surface(
+                    color = SalonAmberSoft,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "Nema aktivne Firebase sesije na ovom uređaju — zaštićeni podaci salona iz baze nisu učitani dok se ne uspostavi važeća sesija postojećeg naloga.",
+                        color = SalonAmberText,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
             state.syncError?.let { err ->
                 Surface(
                     color = SalonRedSoft,
@@ -343,8 +367,7 @@ private fun MainScaffold(
                     else -> when (moreDestination) {
                         MoreDestination.HUB -> MoreMenuScreen(
                             state = state,
-                            onSelectDestination = { moreDestination = it },
-                            onSignOut = onSignOut
+                            onSelectDestination = { moreDestination = it }
                         )
                         MoreDestination.FINANCE_DEBTS -> AnalyticsFinanceScreen(
                             state = state,
@@ -444,8 +467,7 @@ private fun MainScaffold(
                             onUpdateSlotInterval = vm::updateSlotInterval,
                             onToggleNotifications = vm::toggleNotifications,
                             onUpdateMinutesBefore = vm::updateReminderMinutesBefore,
-                            onOpenRemindersScreen = { moreDestination = MoreDestination.REMINDERS },
-                            onSignOut = onSignOut
+                            onOpenRemindersScreen = { moreDestination = MoreDestination.REMINDERS }
                         )
                     }
                 }

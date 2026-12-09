@@ -23,7 +23,6 @@ import {
 import { AppointmentDetailSheet } from './components/AppointmentDetailSheet';
 import { CompleteCheckoutModal } from './components/CompleteCheckoutModal';
 import { ReminderSendModal } from './components/ReminderSendModal';
-import { LoginScreen } from './components/LoginScreen';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Appointment, Customer, MainTab, MoreSection } from './types/salon';
 import { addDaysISO, getTodayISO } from './utils/formatters';
@@ -65,10 +64,6 @@ function SalonAppShell() {
         <p className="font-display text-2xl text-[#221F1D]">Učitavanje salona...</p>
       </div>
     );
-  }
-
-  if (!firebaseUser) {
-    return <LoginScreen />;
   }
 
   const showToast = (msg: string) => {
@@ -223,6 +218,12 @@ function SalonAppShell() {
 
       {/* Main Content Area */}
       <main className="flex-1 min-w-0">
+        {!firebaseUser && (
+          <div className="bg-[#FDF1E4] border-b border-[#F4D8B8] px-4 py-2.5 text-xs font-medium text-[#9C5314] text-center">
+            Nema aktivne Firebase sesije na ovom uređaju — zaštićeni podaci salona iz baze nisu učitani dok se ne uspostavi važeća sesija postojećeg naloga.
+          </div>
+        )}
+
         {!isOnline && (
           <div className="bg-[#FDF1E4] border-b border-[#F4D8B8] px-4 py-2 text-xs font-medium text-[#9C5314] flex items-center justify-center gap-2">
             <WifiOff className="w-4 h-4" />

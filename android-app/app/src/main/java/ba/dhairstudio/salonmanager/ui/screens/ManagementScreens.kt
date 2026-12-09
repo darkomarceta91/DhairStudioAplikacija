@@ -1369,8 +1369,7 @@ fun SettingsScreen(
     onUpdateSlotInterval: (Int) -> Unit,
     onToggleNotifications: (Boolean) -> Unit,
     onUpdateMinutesBefore: (Int) -> Unit,
-    onOpenRemindersScreen: () -> Unit,
-    onSignOut: () -> Unit
+    onOpenRemindersScreen: () -> Unit
 ) {
     val context = LocalContext.current
     var showHoursDialog by remember { mutableStateOf(false) }
@@ -1490,20 +1489,26 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Korisnički nalog", style = MaterialTheme.typography.titleMedium)
-                    state.currentUser?.let { u ->
+                    Text("Firebase sesija i nalog", style = MaterialTheme.typography.titleMedium)
+                    val u = state.currentUser
+                    if (u != null) {
                         Text("${u.name} (${u.email})", style = MaterialTheme.typography.bodyMedium)
                         Text(
                             text = if (u.isOwner) "Uloga: Vlasnica salona" else "Uloga: Frizerka",
                             style = MaterialTheme.typography.bodySmall,
                             color = SalonGold
                         )
+                    } else {
+                        Text(
+                            text = if (state.hasActiveFirebaseSession) {
+                                "Aktivna Firebase sesija — učitavanje profila salona."
+                            } else {
+                                "Nema aktivne Firebase sesije na ovom uređaju. Cloud Firestore baza ostaje zaštićena."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SalonAmberText
+                        )
                     }
-                    OutlinedButton(
-                        onClick = onSignOut,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SalonRedText),
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Odjavi se sa naloga") }
                 }
             }
         }

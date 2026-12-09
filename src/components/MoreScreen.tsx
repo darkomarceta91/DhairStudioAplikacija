@@ -9,7 +9,6 @@ import {
   Clock,
   CreditCard,
   Download,
-  LogOut,
   Package,
   Plus,
   Scissors,
@@ -92,7 +91,6 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
     currentUser,
     firebaseUser,
     isOnline,
-    signOutUser,
     recordFollowUpPayment,
     addService,
     updateService,
@@ -2133,7 +2131,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           <p>
             Aplikacija u ovom okruženju radi kao instalabilna{' '}
             <strong>Progressive Web App (PWA)</strong> povezana direktno na besplatni Firebase
-            Spark plan (Google prijava, Cloud Firestore u realnom vremenu i offline keširanje).
+            Spark plan (zaštićeni Cloud Firestore u realnom vremenu i offline keširanje).
           </p>
           <p className="text-xs text-[#57514C]">
             Direktorij <strong>android-app/</strong> trenutno sadrži početne Gradle, Manifest i{' '}
@@ -2217,10 +2215,14 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           <p className="text-sm text-[#6E655F] truncate">
             {settings.salonName} · {settings.address}
           </p>
-          {firebaseUser?.email && (
+          {firebaseUser?.email ? (
             <p className="text-xs text-[#7D5B22] mt-1 truncate">
-              Prijavljeni nalog: {firebaseUser.email} ·{' '}
+              Aktivna Firebase sesija: {firebaseUser.email} ·{' '}
               {isOnline ? 'Firebase sinhronizacija aktivna' : 'Offline keš'}
+            </p>
+          ) : (
+            <p className="text-xs text-[#9C5314] mt-1 truncate">
+              Nema aktivne Firebase sesije · Cloud baza je zaštićena
             </p>
           )}
         </div>
@@ -2241,14 +2243,6 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
               Za instalaciju na iPhone: Share → Add to Home Screen
             </p>
           )}
-          <button
-            type="button"
-            onClick={() => void signOutUser()}
-            className="min-h-[44px] px-4 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs font-semibold text-[#221F1D] hover:bg-[#F3EDE3] flex items-center gap-2 cursor-pointer"
-          >
-            <LogOut className="w-4 h-4 text-[#C4797F]" />
-            Odjava
-          </button>
         </div>
       </div>
 
