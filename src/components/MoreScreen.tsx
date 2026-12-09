@@ -90,6 +90,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
     settings,
     currentUser,
     firebaseUser,
+    signOutSalon,
     isOnline,
     recordFollowUpPayment,
     addService,
@@ -2215,14 +2216,10 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           <p className="text-sm text-[#6E655F] truncate">
             {settings.salonName} · {settings.address}
           </p>
-          {firebaseUser?.email ? (
+          {firebaseUser && (
             <p className="text-xs text-[#7D5B22] mt-1 truncate">
-              Aktivna Firebase sesija: {firebaseUser.email} ·{' '}
+              Prijavljena sesija: {firebaseUser.email || 'Vlasnica salona'} ·{' '}
               {isOnline ? 'Firebase sinhronizacija aktivna' : 'Offline keš'}
-            </p>
-          ) : (
-            <p className="text-xs text-[#9C5314] mt-1 truncate">
-              Nema aktivne Firebase sesije · Cloud baza je zaštićena
             </p>
           )}
         </div>
@@ -2243,6 +2240,13 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
               Za instalaciju na iPhone: Share → Add to Home Screen
             </p>
           )}
+          <button
+            type="button"
+            onClick={() => void signOutSalon()}
+            className="min-h-[44px] px-4 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/12 text-xs font-semibold text-[#57514C] hover:text-[#221F1D] cursor-pointer"
+          >
+            Odjavi se
+          </button>
         </div>
       </div>
 

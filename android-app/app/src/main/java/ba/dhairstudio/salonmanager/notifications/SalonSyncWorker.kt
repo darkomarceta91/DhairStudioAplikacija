@@ -39,10 +39,10 @@ class SalonSyncWorker(
 
         val auth = FirebaseAuth.getInstance(app)
         val user = auth.currentUser
-        if (user == null || !user.isEmailVerified) {
+        if (user == null || user.isAnonymous || !user.isEmailVerified) {
             localStore.recordSyncResult(
                 success = false,
-                statusLabel = "Nema aktivne Firebase sesije za pozadinsku sinhronizaciju",
+                statusLabel = "Nema aktivne prijavljene Firebase sesije za pozadinsku sinhronizaciju",
                 errorMessage = null
             )
             return Result.success()

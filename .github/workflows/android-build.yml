@@ -112,6 +112,8 @@ jobs:
 
       - name: Compile Kotlin and build Debug APK
         working-directory: android-app
+        env:
+          DRAGANA_AUTH_EMAIL: ${{ secrets.DRAGANA_AUTH_EMAIL }}
         run: |
           if [ -f "./gradlew" ]; then
             chmod +x ./gradlew

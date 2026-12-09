@@ -4,12 +4,15 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ba.dhairstudio.salonmanager.BuildConfig
+import ba.dhairstudio.salonmanager.data.firebase.AuthUsernameMapper
 import ba.dhairstudio.salonmanager.data.firebase.FirebaseService
+import ba.dhairstudio.salonmanager.data.firebase.UsernameResolution
 import ba.dhairstudio.salonmanager.data.local.ReminderLocalStore
 import ba.dhairstudio.salonmanager.data.local.ReminderPreferencesState
 import ba.dhairstudio.salonmanager.data.local.ScheduledAlarmRecord
 import ba.dhairstudio.salonmanager.data.model.*
 import ba.dhairstudio.salonmanager.data.repository.CheckoutRequest
+import ba.dhairstudio.salonmanager.data.repository.MissingUserProfileException
 import ba.dhairstudio.salonmanager.data.repository.SalonRepository
 import ba.dhairstudio.salonmanager.notifications.AppointmentReminderScheduler
 import ba.dhairstudio.salonmanager.notifications.NotificationHelper
@@ -29,6 +32,19 @@ data class SalonUiState(
     val isLoading: Boolean = true,
     val isAuthChecking: Boolean = true,
     val hasActiveFirebaseSession: Boolean = false,
+    val needsEmailVerification: Boolean = false,
+    val unverifiedEmail: String? = null,
+    val isVerificationBusy: Boolean = false,
+    val verificationMessage: String? = null,
+    val verificationError: String? = null,
+    val needsAdminProfileLink: Boolean = false,
+    val isMissingProfileDoc: Boolean = false,
+    val profileLinkUid: String? = null,
+    val profileLinkEmail: String? = null,
+    val isCheckingProfile: Boolean = false,
+    val profileLinkError: String? = null,
+    val isSigningIn: Boolean = false,
+    val loginError: String? = null,
     val currentUser: StaffUser? = null,
     val appointments: List<Appointment> = emptyList(),
     val customers: List<Customer> = emptyList(),
@@ -77,6 +93,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<SalonUiState> = _uiState.asStateFlow()
 
     private var streamsJob: Job? = null
+    private var initialVerificationSentForUid: String? = null
 
     init {
         NotificationHelper.ensureChannel(appContext)
@@ -87,7 +104,11 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             firebaseService.observeAuthUser().collectLatest { user ->
                 streamsJob?.cancel()
-                if (user == null) {
+                if (user == null || user.isAnonymous) {
+                    if (user?.isAnonymous == true) {
+                        firebaseService.signOut()
+                    }
+                    initialVerificationSentForUid = null
                     SalonSyncWorker.cancelAllSyncWork(appContext)
                     reminderScheduler.cancelAllAlarms()
                     _uiState.update {
@@ -95,48 +116,297 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
                             isLoading = false,
                             isAuthChecking = false,
                             hasActiveFirebaseSession = false,
+                            needsEmailVerification = false,
+                            isSigningIn = it.isSigningIn,
+                            loginError = it.loginError,
                             reminderPermissions = NotificationHelper.getPermissionStatus(appContext),
                             reminderPrefsState = localStore.getPreferencesState(),
                             scheduledAlarms = localStore.getScheduledAlarms()
                         )
                     }
-                } else {
+                } else if (
+                    user.email?.lowercase() == "draganamarceta1996@gmail.com" &&
+                    user.uid != AuthUsernameMapper.EXPECTED_DRAGANA_UID
+                ) {
+                    firebaseService.signOut()
+                    SalonSyncWorker.cancelAllSyncWork(appContext)
+                    reminderScheduler.cancelAllAlarms()
+                    _uiState.update {
+                        SalonUiState(
+                            isLoading = false,
+                            isAuthChecking = false,
+                            hasActiveFirebaseSession = false,
+                            needsEmailVerification = false,
+                            isSigningIn = false,
+                            loginError = "Prijavljeni nalog nema očekivani postojeći Firebase UID. Zaustavljeno radi zaštite podataka.",
+                            reminderPermissions = NotificationHelper.getPermissionStatus(appContext),
+                            reminderPrefsState = localStore.getPreferencesState(),
+                            scheduledAlarms = localStore.getScheduledAlarms()
+                        )
+                    }
+                } else if (!user.isEmailVerified) {
+                    SalonSyncWorker.cancelAllSyncWork(appContext)
+                    reminderScheduler.cancelAllAlarms()
                     _uiState.update {
                         it.copy(
-                            isLoading = true,
+                            isLoading = false,
                             isAuthChecking = false,
                             hasActiveFirebaseSession = true,
+                            needsEmailVerification = true,
+                            unverifiedEmail = user.email,
+                            needsAdminProfileLink = false,
+                            isMissingProfileDoc = false,
+                            profileLinkError = null,
+                            isSigningIn = false,
+                            loginError = null,
                             syncError = null
                         )
                     }
-                    repository.ensureUserProfile(user)
-                        .onSuccess { profile ->
-                            _uiState.update {
-                                it.copy(
-                                    isAuthChecking = false,
-                                    hasActiveFirebaseSession = true,
-                                    currentUser = profile,
-                                    isLoading = false
-                                )
+                    if (initialVerificationSentForUid != user.uid) {
+                        initialVerificationSentForUid = user.uid
+                        firebaseService.sendEmailVerification()
+                            .onSuccess {
+                                _uiState.update {
+                                    it.copy(
+                                        verificationMessage = "Verifikacioni e-mail je poslan na ${user.email ?: "vašu e-mail adresu"}. Otvorite link u poruci, pa dodirnite „Provjeri verifikaciju“.",
+                                        verificationError = null
+                                    )
+                                }
                             }
-                            SalonSyncWorker.schedulePeriodicSync(appContext)
-                            bindSalonStreams(profile.salonId)
-                        }
-                        .onFailure { err ->
-                            val msg = FirebaseService.mapFirestoreError(err, "users/${user.uid}")
-                            _uiState.update {
-                                it.copy(
-                                    isLoading = false,
-                                    isAuthChecking = false,
-                                    hasActiveFirebaseSession = true,
-                                    currentUser = null,
-                                    syncError = msg
-                                )
-                            }
-                        }
+                    }
+                } else {
+                    loadVerifiedUserAndBind(user)
                 }
             }
         }
+    }
+
+    private suspend fun loadVerifiedUserAndBind(user: com.google.firebase.auth.FirebaseUser) {
+        if (user.isAnonymous || !user.isEmailVerified) {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    isAuthChecking = false,
+                    hasActiveFirebaseSession = !user.isAnonymous,
+                    needsEmailVerification = !user.isAnonymous,
+                    unverifiedEmail = user.email,
+                    needsAdminProfileLink = false,
+                    isCheckingProfile = false,
+                    verificationError = "Potrebna je verifikacija e-mail adrese prije pristupa salonu."
+                )
+            }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                isLoading = true,
+                isAuthChecking = false,
+                hasActiveFirebaseSession = true,
+                needsEmailVerification = false,
+                unverifiedEmail = null,
+                isVerificationBusy = false,
+                verificationMessage = null,
+                verificationError = null,
+                needsAdminProfileLink = false,
+                isCheckingProfile = false,
+                profileLinkError = null,
+                isSigningIn = false,
+                loginError = null,
+                syncError = null
+            )
+        }
+        repository.ensureUserProfile(user)
+            .onSuccess { profile ->
+                _uiState.update {
+                    it.copy(
+                        isAuthChecking = false,
+                        hasActiveFirebaseSession = true,
+                        needsEmailVerification = false,
+                        needsAdminProfileLink = false,
+                        isMissingProfileDoc = false,
+                        profileLinkUid = null,
+                        profileLinkEmail = null,
+                        isCheckingProfile = false,
+                        profileLinkError = null,
+                        isSigningIn = false,
+                        loginError = null,
+                        currentUser = profile,
+                        isLoading = false
+                    )
+                }
+                SalonSyncWorker.schedulePeriodicSync(appContext)
+                bindSalonStreams(profile.salonId)
+            }
+            .onFailure { err ->
+                val isMissing = err is MissingUserProfileException
+                val msg = if (err is com.google.firebase.firestore.FirebaseFirestoreException) {
+                    FirebaseService.mapFirestoreError(err, "users/${user.uid}")
+                } else {
+                    err.localizedMessage ?: FirebaseService.mapFirestoreError(err, "users/${user.uid}")
+                }
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        isAuthChecking = false,
+                        hasActiveFirebaseSession = true,
+                        needsEmailVerification = false,
+                        needsAdminProfileLink = true,
+                        isMissingProfileDoc = isMissing,
+                        profileLinkUid = user.uid,
+                        profileLinkEmail = user.email,
+                        isCheckingProfile = false,
+                        profileLinkError = msg,
+                        isSigningIn = false,
+                        currentUser = null,
+                        syncError = msg
+                    )
+                }
+            }
+    }
+
+    fun recheckUserProfile() {
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(isCheckingProfile = true, profileLinkError = null)
+            }
+            firebaseService.reloadCurrentUser()
+                .onSuccess { reloaded ->
+                    if (!reloaded.isEmailVerified) {
+                        _uiState.update {
+                            it.copy(
+                                isCheckingProfile = false,
+                                needsEmailVerification = true,
+                                needsAdminProfileLink = false,
+                                unverifiedEmail = reloaded.email,
+                                verificationError = "E-mail adresa ovog naloga još nije verifikovana."
+                            )
+                        }
+                    } else {
+                        loadVerifiedUserAndBind(reloaded)
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isCheckingProfile = false,
+                            profileLinkError = "Provjera profila nije uspjela: ${err.localizedMessage ?: "pokušajte ponovo."}"
+                        )
+                    }
+                }
+        }
+    }
+
+    fun resendVerificationEmail() {
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(isVerificationBusy = true, verificationError = null)
+            }
+            firebaseService.sendEmailVerification()
+                .onSuccess {
+                    val email = firebaseService.auth.currentUser?.email
+                    _uiState.update {
+                        it.copy(
+                            isVerificationBusy = false,
+                            verificationMessage = "Verifikacioni e-mail je ponovo poslan na ${email ?: "vašu e-mail adresu"}.",
+                            verificationError = null
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    val tooMany = err is com.google.firebase.FirebaseTooManyRequestsException
+                    _uiState.update {
+                        it.copy(
+                            isVerificationBusy = false,
+                            verificationError = if (tooMany) {
+                                "Verifikacioni e-mail je već nedavno poslan. Provjerite inbox ili sačekajte minut."
+                            } else {
+                                "Slanje verifikacionog e-maila nije uspjelo. Pokušajte ponovo."
+                            }
+                        )
+                    }
+                }
+        }
+    }
+
+    fun checkEmailVerification() {
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(isVerificationBusy = true, verificationError = null)
+            }
+            firebaseService.reloadCurrentUser()
+                .onSuccess { reloaded ->
+                    if (!reloaded.isEmailVerified) {
+                        _uiState.update {
+                            it.copy(
+                                isVerificationBusy = false,
+                                verificationError = "E-mail još nije verifikovan. Otvorite verifikacioni link iz e-maila i pokušajte ponovo."
+                            )
+                        }
+                    } else {
+                        loadVerifiedUserAndBind(reloaded)
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isVerificationBusy = false,
+                            verificationError = "Provjera verifikacije nije uspjela: ${err.localizedMessage ?: "pokušajte ponovo."}"
+                        )
+                    }
+                }
+        }
+    }
+
+    fun signInWithUsername(username: String, password: String) {
+        val trimmedUser = username.trim()
+        if (trimmedUser.isEmpty() || password.isEmpty()) {
+            _uiState.update { it.copy(loginError = "Unesite korisničko ime i lozinku.") }
+            return
+        }
+
+        val email = when (val res = AuthUsernameMapper.resolveEmail(trimmedUser)) {
+            is UsernameResolution.Success -> res.email
+            UsernameResolution.InvalidUsername -> {
+                _uiState.update { it.copy(loginError = "Neispravno korisničko ime ili lozinka.") }
+                return
+            }
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSigningIn = true, loginError = null, syncError = null) }
+            firebaseService.signInWithEmailAndPassword(email, password)
+                .onSuccess { signedInUser ->
+                    if (
+                        signedInUser.email?.lowercase() == "draganamarceta1996@gmail.com" &&
+                        signedInUser.uid != AuthUsernameMapper.EXPECTED_DRAGANA_UID
+                    ) {
+                        firebaseService.signOut()
+                        _uiState.update {
+                            it.copy(
+                                isSigningIn = false,
+                                loginError = "Prijavljeni nalog nema očekivani postojeći Firebase UID. Zaustavljeno radi zaštite podataka."
+                            )
+                        }
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isSigningIn = false,
+                            loginError = err.message ?: err.localizedMessage ?: "Prijava nije uspjela."
+                        )
+                    }
+                }
+        }
+    }
+
+    fun clearLoginError() {
+        _uiState.update { it.copy(loginError = null) }
+    }
+
+    fun signOut() {
+        firebaseService.signOut()
     }
 
     private fun bindSalonStreams(salonId: String) {

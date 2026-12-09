@@ -41,15 +41,18 @@ data class CheckoutRequest(
     val allMaterials: List<MaterialItem>
 )
 
+class MissingUserProfileException(
+    val uid: String,
+    val email: String?
+) : IllegalStateException(
+    "Korisnički profil na putanji users/$uid još nije kreiran od strane administratora za salon ${BuildConfig.SALON_ID}."
+)
+
 class SalonRepository(private val firebase: FirebaseService) {
 
     private val db = firebase.db
 
     companion object {
-        private val BOOTSTRAP_OWNER_EMAILS = setOf(
-            "darkomarceta91@gmail.com",
-            "grigorijeivanovic357@gmail.com"
-        )
 
         val STARTER_SERVICES: List<ServiceItem> = listOf(
             ServiceItem(id = "srv-sisanje", name = "Žensko šišanje", defaultDurationMinutes = 45, defaultPriceBam = 30.0, category = "Šišanje", description = "Pranje, oblikovanje frizure i sušenje.", recommendedIntervalDays = 45, active = true),
@@ -164,43 +167,37 @@ class SalonRepository(private val firebase: FirebaseService) {
     // ── User Profile Bootstrap ───────────────────────────────────────────────────────────────
 
     suspend fun ensureUserProfile(user: FirebaseUser): Result<StaffUser> = runCatching {
+        if (user.isAnonymous) {
+            error("Anonimna prijava nije podržana. Prijavite se korisničkim imenom i lozinkom.")
+        }
         if (!user.isEmailVerified) {
             error("E-mail adresa naloga nije verifikovana.")
         }
+        user.getIdToken(true).await()
+
         val userRef = db.collection("users").document(user.uid)
         val snap = userRef.get().await()
-        if (snap.exists()) {
-            val existing = snap.toStaffUserSafe()
-                ?: error("Korisnički profil u bazi ima neispravnu strukturu.")
-            if (!existing.active) {
-                error("Vaš korisnički profil (${existing.email}) je deaktiviran.")
-            }
-            existing
-        } else {
-            val email = clamp(user.email, 160, "staff@dhairstudio.ba")
-            val isOwnerEmail = email.lowercase() in BOOTSTRAP_OWNER_EMAILS
-            val role = if (isOwnerEmail) "owner" else "stylist"
-            val name = clamp(user.displayName, 80, if (isOwnerEmail) "Dragana" else "Osoblje")
-            val payload = mapOf(
-                "uid" to user.uid,
-                "email" to email,
-                "name" to name,
-                "role" to role,
-                "salonId" to BuildConfig.SALON_ID,
-                "active" to true,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            userRef.set(payload).await()
-            StaffUser(
-                uid = user.uid,
-                email = email,
-                name = name,
-                role = role,
-                salonId = BuildConfig.SALON_ID,
-                active = true
-            )
+        if (!snap.exists()) {
+            throw MissingUserProfileException(uid = user.uid, email = user.email)
         }
+
+        val docUid = snap.getString("uid")
+        val docSalonId = snap.getString("salonId")
+        val docRole = snap.getString("role")
+        val docActive = snap.getBoolean("active")
+
+        if (docActive != true) {
+            error("Pristup za ovaj nalog je deaktiviran u kolekciji users.")
+        }
+        if (docSalonId != BuildConfig.SALON_ID || docUid != user.uid) {
+            error("Korisnički profil users/${user.uid} nije povezan sa salonom ${BuildConfig.SALON_ID}.")
+        }
+        if (docRole != "owner" && docRole != "stylist") {
+            error("Korisnički profil u kolekciji users nema važeću ulogu.")
+        }
+
+        snap.toStaffUserSafe()
+            ?: error("Korisnički profil u bazi ima neispravnu strukturu.")
     }
 
     // ── Appointments ─────────────────────────────────────────────────────────────────────────

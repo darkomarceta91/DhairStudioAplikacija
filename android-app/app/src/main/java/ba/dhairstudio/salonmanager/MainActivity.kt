@@ -32,8 +32,6 @@ import ba.dhairstudio.salonmanager.data.model.PaymentMethod
 import ba.dhairstudio.salonmanager.notifications.NotificationHelper
 import ba.dhairstudio.salonmanager.ui.screens.*
 import ba.dhairstudio.salonmanager.ui.theme.DHairStudioTheme
-import ba.dhairstudio.salonmanager.ui.theme.SalonAmberSoft
-import ba.dhairstudio.salonmanager.ui.theme.SalonAmberText
 import ba.dhairstudio.salonmanager.ui.theme.SalonBlush
 import ba.dhairstudio.salonmanager.ui.theme.SalonIvory
 import ba.dhairstudio.salonmanager.ui.theme.SalonRedSoft
@@ -108,6 +106,33 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                } else if (!uiState.hasActiveFirebaseSession) {
+                    LoginScreen(
+                        isSigningIn = uiState.isSigningIn,
+                        loginError = uiState.loginError,
+                        onLogin = vm::signInWithUsername,
+                        onClearError = vm::clearLoginError
+                    )
+                } else if (uiState.needsEmailVerification) {
+                    EmailVerificationScreen(
+                        email = uiState.unverifiedEmail,
+                        isBusy = uiState.isVerificationBusy,
+                        statusMessage = uiState.verificationMessage,
+                        errorMessage = uiState.verificationError,
+                        onResendVerification = vm::resendVerificationEmail,
+                        onCheckVerification = vm::checkEmailVerification,
+                        onSignOut = vm::signOut
+                    )
+                } else if (uiState.needsAdminProfileLink) {
+                    PendingProfileScreen(
+                        uid = uiState.profileLinkUid,
+                        email = uiState.profileLinkEmail,
+                        isMissingProfileDoc = uiState.isMissingProfileDoc,
+                        isBusy = uiState.isCheckingProfile,
+                        errorMessage = uiState.profileLinkError,
+                        onRecheck = vm::recheckUserProfile,
+                        onSignOut = vm::signOut
+                    )
                 } else {
                     MainScaffold(
                         vm = vm,
@@ -250,22 +275,6 @@ private fun MainScaffold(
                 .padding(padding)
                 .fillMaxSize()
         ) {
-            if (!state.isAuthChecking && !state.hasActiveFirebaseSession) {
-                Surface(
-                    color = SalonAmberSoft,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = "Nema aktivne Firebase sesije na ovom uređaju — zaštićeni podaci salona iz baze nisu učitani dok se ne uspostavi važeća sesija postojećeg naloga.",
-                        color = SalonAmberText,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            }
 
             state.syncError?.let { err ->
                 Surface(
@@ -467,7 +476,8 @@ private fun MainScaffold(
                             onUpdateSlotInterval = vm::updateSlotInterval,
                             onToggleNotifications = vm::toggleNotifications,
                             onUpdateMinutesBefore = vm::updateReminderMinutesBefore,
-                            onOpenRemindersScreen = { moreDestination = MoreDestination.REMINDERS }
+                            onOpenRemindersScreen = { moreDestination = MoreDestination.REMINDERS },
+                            onSignOut = vm::signOut
                         )
                     }
                 }

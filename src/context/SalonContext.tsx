@@ -1,5 +1,13 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, User } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  onAuthStateChanged,
+  sendEmailVerification,
+  setPersistence,
+  signInWithEmailAndPassword,
+  signOut,
+  User,
+} from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -21,6 +29,10 @@ import {
   handleFirestoreError,
   OperationType,
 } from '../firebase';
+import {
+  EXPECTED_DRAGANA_UID,
+  resolveEmailForUsername,
+} from '../config/authMapping';
 import {
   buildInitialAppointments,
   DEFAULT_LOYALTY_SETTINGS,
@@ -59,8 +71,15 @@ import {
 import { syncAppointmentReminders } from '../utils/notifications';
 
 const SALON_ID = 'dhair-banjaluka';
-const BOOTSTRAP_OWNER_EMAILS = ['darkomarceta91@gmail.com', 'grigorijeivanovic357@gmail.com'];
 const MODERN_CATALOG_SYNC_KEY = 'dhair_modern_catalog_v2_synced';
+
+export type ProfileLinkStatus =
+  | 'idle'
+  | 'ready'
+  | 'missing_profile'
+  | 'inactive'
+  | 'wrong_salon'
+  | 'error';
 
 export interface CheckoutPayload {
   appointmentId: string;
@@ -92,6 +111,19 @@ export interface BackupImportPreview {
 interface SalonContextValue {
   authReady: boolean;
   firebaseUser: User | null;
+  isEmailVerified: boolean;
+  userProfileReady: boolean;
+  profileLinkStatus: ProfileLinkStatus;
+  profileLinkError: string | null;
+  verificationStatusMessage: string | null;
+  signInWithUsername: (
+    username: string,
+    password: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  sendVerificationEmail: () => Promise<{ ok: boolean; message: string }>;
+  refreshEmailVerification: () => Promise<{ verified: boolean; message: string }>;
+  recheckUserProfile: () => Promise<{ ok: boolean; message: string }>;
+  signOutSalon: () => Promise<void>;
   syncError: string | null;
   clearSyncError: () => void;
   dataLoading: boolean;
@@ -258,7 +290,12 @@ const SORTED_INITIAL_SERVICES = sortServices(INITIAL_SERVICES);
 export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [authReady, setAuthReady] = useState(false);
   const [userProfileReady, setUserProfileReady] = useState(false);
+  const [profileLinkStatus, setProfileLinkStatus] = useState<ProfileLinkStatus>('idle');
+  const [profileLinkError, setProfileLinkError] = useState<string | null>(null);
+  const [userProfileRole, setUserProfileRole] = useState<'owner' | 'stylist' | null>(null);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [isEmailVerified, setIsEmailVerified] = useState(false);
+  const [verificationStatusMessage, setVerificationStatusMessage] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [dataLoading, setDataLoading] = useState(false);
   const [servicesLoaded, setServicesLoaded] = useState(false);
@@ -290,53 +327,352 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, []);
 
-  // Firebase Auth listener + ensure users/{uid} document exists before listeners attach
+  const mapSignInError = (err: unknown): string => {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: string }).code || '')
+        : '';
+    if (
+      code === 'auth/invalid-credential' ||
+      code === 'auth/wrong-password' ||
+      code === 'auth/user-not-found' ||
+      code === 'auth/invalid-email'
+    ) {
+      return 'Neispravno korisničko ime ili lozinka, ili Email/Password prijava još nije povezana sa postojećim Firebase nalogom.';
+    }
+    if (code === 'auth/user-disabled') {
+      return 'Pristup za ovaj nalog je deaktiviran u Firebase Authentication konzoli.';
+    }
+    if (code === 'auth/operation-not-allowed') {
+      return 'Email/Password prijava nije uključena u Firebase Authentication konzoli.';
+    }
+    if (code === 'auth/network-request-failed') {
+      return 'Mrežna greška pri prijavi. Provjerite internet vezu.';
+    }
+    if (code === 'auth/too-many-requests') {
+      return 'Previše neuspješnih pokušaja prijave. Pokušajte ponovo za nekoliko minuta.';
+    }
+    return 'Prijava nije uspjela. Pokušajte ponovo.';
+  };
+
+  const signInWithUsername = async (
+    username: string,
+    password: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    setSyncError(null);
+    const trimmedUser = username.trim();
+    if (!trimmedUser || !password) {
+      return { ok: false, error: 'Unesite korisničko ime i lozinku.' };
+    }
+
+    const resolution = resolveEmailForUsername(trimmedUser);
+    if (!resolution.ok) {
+      return { ok: false, error: 'Neispravno korisničko ime ili lozinka.' };
+    }
+
+    try {
+      await setPersistence(auth, browserLocalPersistence);
+      const cred = await signInWithEmailAndPassword(auth, resolution.email, password);
+      if (
+        cred.user.email?.toLowerCase() === 'draganamarceta1996@gmail.com' &&
+        cred.user.uid !== EXPECTED_DRAGANA_UID
+      ) {
+        await signOut(auth).catch(() => undefined);
+        return {
+          ok: false,
+          error:
+            'Prijavljeni nalog nema očekivani postojeći Firebase UID. Zaustavljeno radi zaštite podataka.',
+        };
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: mapSignInError(err) };
+    }
+  };
+
+  const loadVerifiedUserProfile = async (
+    user: User
+  ): Promise<{ ok: boolean; message: string }> => {
+    setUserProfileReady(false);
+    setUserProfileRole(null);
+
+    if (user.isAnonymous || !user.emailVerified) {
+      const msg = 'E-mail adresa naloga nije verifikovana. Verifikacija je obavezna prije pristupa salonu.';
+      setIsEmailVerified(false);
+      setProfileLinkStatus('idle');
+      setProfileLinkError(msg);
+      setDataLoading(false);
+      setAuthReady(true);
+      return { ok: false, message: msg };
+    }
+
+    if (
+      user.email?.toLowerCase() === 'draganamarceta1996@gmail.com' &&
+      user.uid !== EXPECTED_DRAGANA_UID
+    ) {
+      const msg = 'Prijavljeni nalog nema očekivani postojeći Firebase UID.';
+      setProfileLinkStatus('error');
+      setProfileLinkError(msg);
+      setDataLoading(false);
+      setAuthReady(true);
+      return { ok: false, message: msg };
+    }
+
+    setDataLoading(true);
+    let profileOk = false;
+    let outcomeMessage = 'Korisnički profil je uspješno povezan.';
+
+    try {
+      await user.getIdToken(true);
+      const userRef = doc(db, 'users', user.uid);
+      const snap = await getDoc(userRef);
+
+      if (!snap.exists()) {
+        outcomeMessage = `Korisnički profil na putanji users/${user.uid} još nije kreiran od strane administratora za salon ${SALON_ID}. Klijentska aplikacija ne dodjeljuje sama sebi ulogu vlasnika.`;
+        setProfileLinkStatus('missing_profile');
+        setProfileLinkError(outcomeMessage);
+      } else {
+        const data = snap.data();
+        const role = data?.role;
+        const salonId = data?.salonId;
+        const docUid = data?.uid;
+
+        if (data?.active !== true) {
+          outcomeMessage = 'Pristup za ovaj nalog je deaktiviran u kolekciji users.';
+          setProfileLinkStatus('inactive');
+          setProfileLinkError(outcomeMessage);
+        } else if (salonId !== SALON_ID || docUid !== user.uid) {
+          outcomeMessage = `Korisnički profil users/${user.uid} nije povezan sa salonom ${SALON_ID}.`;
+          setProfileLinkStatus('wrong_salon');
+          setProfileLinkError(outcomeMessage);
+        } else if (role !== 'owner' && role !== 'stylist') {
+          outcomeMessage = 'Korisnički profil u kolekciji users nema važeću ulogu.';
+          setProfileLinkStatus('error');
+          setProfileLinkError(outcomeMessage);
+        } else {
+          setUserProfileRole(role);
+          setProfileLinkStatus('ready');
+          setProfileLinkError(null);
+          setSyncError(null);
+          profileOk = true;
+        }
+      }
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : String(err);
+      outcomeMessage = `Greška pri čitanju korisničkog profila (users/${user.uid}): ${raw}`;
+      console.error('User profile verification error:', err);
+      setProfileLinkStatus('error');
+      setProfileLinkError(outcomeMessage);
+    } finally {
+      setUserProfileReady(profileOk);
+      if (!profileOk) setDataLoading(false);
+      setAuthReady(true);
+    }
+
+    return { ok: profileOk, message: outcomeMessage };
+  };
+
+  const sendVerificationEmail = async (): Promise<{ ok: boolean; message: string }> => {
+    const user = auth.currentUser;
+    if (!user || user.isAnonymous) {
+      return { ok: false, message: 'Nema aktivnog naloga za slanje verifikacije.' };
+    }
+    try {
+      await sendEmailVerification(user);
+      const msg = `Verifikacioni e-mail je poslan na ${user.email || 'vašu e-mail adresu'}. Otvorite link u poruci, pa dodirnite „Provjeri verifikaciju“.`;
+      setVerificationStatusMessage(msg);
+      return { ok: true, message: msg };
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: string }).code || '')
+          : '';
+      if (code === 'auth/too-many-requests') {
+        return {
+          ok: false,
+          message:
+            'Verifikacioni e-mail je već nedavno poslan. Provjerite inbox (i Spam/Promotions) ili sačekajte minut.',
+        };
+      }
+      return {
+        ok: false,
+        message: 'Slanje verifikacionog e-maila nije uspjelo. Pokušajte ponovo.',
+      };
+    }
+  };
+
+  const refreshEmailVerification = async (): Promise<{
+    verified: boolean;
+    message: string;
+  }> => {
+    const user = auth.currentUser;
+    if (!user || user.isAnonymous) {
+      return { verified: false, message: 'Nema aktivne sesije.' };
+    }
+    try {
+      await user.reload();
+      const reloadedUser = auth.currentUser;
+      if (!reloadedUser) {
+        return { verified: false, message: 'Nema aktivne sesije.' };
+      }
+      if (!reloadedUser.emailVerified) {
+        setIsEmailVerified(false);
+        return {
+          verified: false,
+          message:
+            'E-mail još nije verifikovan. Otvorite verifikacioni link iz e-maila i pokušajte ponovo.',
+        };
+      }
+
+      // Refresh ID token so Firestore Security Rules immediately receive email_verified == true
+      await reloadedUser.getIdToken(true);
+      setFirebaseUser(reloadedUser);
+      setIsEmailVerified(true);
+      setVerificationStatusMessage(null);
+      setSyncError(null);
+      await loadVerifiedUserProfile(reloadedUser);
+      return { verified: true, message: 'E-mail adresa je uspješno verifikovana.' };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return {
+        verified: false,
+        message: `Provjera verifikacije nije uspjela: ${msg}`,
+      };
+    }
+  };
+
+  const recheckUserProfile = async (): Promise<{ ok: boolean; message: string }> => {
+    const user = auth.currentUser;
+    if (!user || user.isAnonymous) {
+      return { ok: false, message: 'Nema aktivne sesije.' };
+    }
+    try {
+      await user.reload();
+      const reloadedUser = auth.currentUser;
+      if (!reloadedUser) {
+        return { ok: false, message: 'Nema aktivne sesije.' };
+      }
+      setFirebaseUser(reloadedUser);
+      if (!reloadedUser.emailVerified) {
+        setIsEmailVerified(false);
+        setUserProfileReady(false);
+        return {
+          ok: false,
+          message: 'E-mail adresa ovog naloga još nije verifikovana.',
+        };
+      }
+      setIsEmailVerified(true);
+      return await loadVerifiedUserProfile(reloadedUser);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return {
+        ok: false,
+        message: `Provjera profila nije uspjela: ${msg}`,
+      };
+    }
+  };
+
+  const signOutSalon = async () => {
+    setSyncError(null);
+    setVerificationStatusMessage(null);
+    setProfileLinkStatus('idle');
+    setProfileLinkError(null);
+    setUserProfileRole(null);
+    setUserProfileReady(false);
+    setIsEmailVerified(false);
+    await signOut(auth);
+  };
+
+  // Firebase Auth listener with persisted session restoration (no anonymous sign-in)
   useEffect(() => {
+    let active = true;
+    let initialVerificationSentForUid: string | null = null;
+
+    void setPersistence(auth, browserLocalPersistence).catch(() => undefined);
+
     const unsub = onAuthStateChanged(auth, async (user) => {
+      if (!active) return;
+
+      if (user?.isAnonymous) {
+        setFirebaseUser(null);
+        setIsEmailVerified(false);
+        setUserProfileReady(false);
+        setDataLoading(false);
+        await signOut(auth).catch(() => undefined);
+        if (active) setAuthReady(true);
+        return;
+      }
+
+      if (
+        user &&
+        user.email?.toLowerCase() === 'draganamarceta1996@gmail.com' &&
+        user.uid !== EXPECTED_DRAGANA_UID
+      ) {
+        setFirebaseUser(null);
+        setIsEmailVerified(false);
+        setUserProfileReady(false);
+        setDataLoading(false);
+        setSyncError(
+          'Aktivna sesija ne odgovara očekivanom postojećem Firebase UID-u.'
+        );
+        await signOut(auth).catch(() => undefined);
+        if (active) setAuthReady(true);
+        return;
+      }
+
       setFirebaseUser(user);
       setSyncError(null);
+
       if (user) {
-        setUserProfileReady(false);
-        setDataLoading(true);
-        try {
-          const userRef = doc(db, 'users', user.uid);
-          const snap = await getDoc(userRef);
-          if (!snap.exists()) {
-            const isOwnerEmail =
-              Boolean(user.email && BOOTSTRAP_OWNER_EMAILS.includes(user.email.toLowerCase())) &&
-              user.emailVerified;
-            await setDoc(userRef, {
-              uid: user.uid,
-              email: clamp(user.email || 'staff@dhairstudio.ba', 160),
-              name: clamp(user.displayName || (isOwnerEmail ? 'Dragana' : 'Osoblje'), 80),
-              role: isOwnerEmail ? 'owner' : 'stylist',
-              salonId: SALON_ID,
-              active: true,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
+        if (!user.emailVerified) {
+          setIsEmailVerified(false);
+          setUserProfileReady(false);
+          setDataLoading(false);
+          setAuthReady(true);
+          if (initialVerificationSentForUid !== user.uid) {
+            initialVerificationSentForUid = user.uid;
+            void sendEmailVerification(user)
+              .then(() => {
+                if (active) {
+                  setVerificationStatusMessage(
+                    `Verifikacioni e-mail je poslan na ${user.email || 'vašu e-mail adresu'}. Otvorite link u poruci, pa dodirnite „Provjeri verifikaciju“.`
+                  );
+                }
+              })
+              .catch(() => {
+                // User can still trigger resend manually via button
+              });
           }
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          console.error('User profile bootstrap error:', err);
-          setSyncError(`Greška pri provjeri korisničkog profila: ${msg}`);
-        } finally {
-          setUserProfileReady(true);
+          return;
         }
-      } else {
-        setUserProfileReady(false);
-        setServicesLoaded(false);
-        setAppointments([]);
-        setCustomers([]);
-        setServices([]);
-        setEmployees([]);
-        setMaterials([]);
-        setSettings(INITIAL_SETTINGS);
-        setDataLoading(false);
+
+        setIsEmailVerified(true);
+        setVerificationStatusMessage(null);
+        await loadVerifiedUserProfile(user);
+        return;
       }
+
+      setIsEmailVerified(false);
+      setVerificationStatusMessage(null);
+      setProfileLinkStatus('idle');
+      setProfileLinkError(null);
+      setUserProfileRole(null);
+      setUserProfileReady(false);
+      setServicesLoaded(false);
+      setAppointments([]);
+      setCustomers([]);
+      setServices([]);
+      setEmployees([]);
+      setMaterials([]);
+      setSettings(INITIAL_SETTINGS);
+      setDataLoading(false);
       setAuthReady(true);
     });
-    return unsub;
+
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   // Firestore real-time listeners gated on authReady && userProfileReady && uid
@@ -636,10 +972,7 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // One-time safe sync for owner so modern 17 salon services persist into Firestore automatically
   useEffect(() => {
     if (!authReady || !userProfileReady || !uid || !servicesLoaded) return;
-    const isOwnerAccount =
-      Boolean(
-        firebaseUser?.email && BOOTSTRAP_OWNER_EMAILS.includes(firebaseUser.email.toLowerCase())
-      ) || currentUser.role === 'owner';
+    const isOwnerAccount = userProfileRole === 'owner' && currentUser.role === 'owner';
     if (!isOwnerAccount) return;
 
     try {
@@ -695,7 +1028,7 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => {
       cancelled = true;
     };
-  }, [authReady, userProfileReady, uid, servicesLoaded, services, firebaseUser, currentUser.role]);
+  }, [authReady, userProfileReady, uid, servicesLoaded, services, userProfileRole, currentUser.role]);
 
   const findCustomerByPhone = (phone: string): Customer | undefined => {
     const targetDigits = normalizePhoneDigits(phone);
@@ -1960,6 +2293,16 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       value={{
         authReady,
         firebaseUser,
+        isEmailVerified,
+        userProfileReady,
+        profileLinkStatus,
+        profileLinkError,
+        verificationStatusMessage,
+        signInWithUsername,
+        sendVerificationEmail,
+        refreshEmailVerification,
+        recheckUserProfile,
+        signOutSalon,
         syncError,
         clearSyncError: () => setSyncError(null),
         dataLoading,

@@ -136,9 +136,9 @@ fun MoreMenuScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = SalonGold
                     )
-                } else if (!state.hasActiveFirebaseSession) {
+                } else {
                     Text(
-                        text = "Nema aktivne Firebase sesije · Cloud baza je zaštićena",
+                        text = "Aktivna Firebase sesija · Provjera profila",
                         style = MaterialTheme.typography.bodySmall,
                         color = SalonAmberText
                     )

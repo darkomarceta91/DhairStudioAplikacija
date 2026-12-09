@@ -26,6 +26,18 @@ android {
             "SALON_ID",
             "\"dhair-banjaluka\""
         )
+
+        val draganaAuthEmail = (
+            System.getenv("DRAGANA_AUTH_EMAIL")
+                ?: (project.findProperty("DRAGANA_AUTH_EMAIL") as? String)
+                ?: "draganamarceta1996@gmail.com"
+            ).ifBlank { "draganamarceta1996@gmail.com" }.trim().replace("\"", "\\\"")
+
+        buildConfigField(
+            "String",
+            "DRAGANA_AUTH_EMAIL",
+            "\"$draganaAuthEmail\""
+        )
     }
 
     buildTypes {

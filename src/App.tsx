@@ -23,6 +23,9 @@ import {
 import { AppointmentDetailSheet } from './components/AppointmentDetailSheet';
 import { CompleteCheckoutModal } from './components/CompleteCheckoutModal';
 import { ReminderSendModal } from './components/ReminderSendModal';
+import { LoginScreen } from './components/LoginScreen';
+import { EmailVerificationScreen } from './components/EmailVerificationScreen';
+import { PendingProfileScreen } from './components/PendingProfileScreen';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Appointment, Customer, MainTab, MoreSection } from './types/salon';
 import { addDaysISO, getTodayISO } from './utils/formatters';
@@ -31,6 +34,16 @@ function SalonAppShell() {
   const {
     authReady,
     firebaseUser,
+    isEmailVerified,
+    userProfileReady,
+    profileLinkStatus,
+    profileLinkError,
+    verificationStatusMessage,
+    signInWithUsername,
+    sendVerificationEmail,
+    refreshEmailVerification,
+    recheckUserProfile,
+    signOutSalon,
     isOnline,
     appointments,
     syncError,
@@ -63,6 +76,36 @@ function SalonAppShell() {
       <div className="min-h-screen bg-[#FAF7F2] flex items-center justify-center p-6">
         <p className="font-display text-2xl text-[#221F1D]">Učitavanje salona...</p>
       </div>
+    );
+  }
+
+  if (!firebaseUser || firebaseUser.isAnonymous) {
+    return <LoginScreen onSignIn={signInWithUsername} />;
+  }
+
+  if (!isEmailVerified) {
+    return (
+      <EmailVerificationScreen
+        email={firebaseUser.email}
+        statusMessage={verificationStatusMessage}
+        onResend={sendVerificationEmail}
+        onCheckVerification={refreshEmailVerification}
+        onSignOut={signOutSalon}
+      />
+    );
+  }
+
+  if (!userProfileReady) {
+    return (
+      <PendingProfileScreen
+        uid={firebaseUser.uid}
+        email={firebaseUser.email}
+        salonId="dhair-banjaluka"
+        status={profileLinkStatus === 'ready' ? 'error' : profileLinkStatus}
+        errorMessage={profileLinkError}
+        onRecheck={recheckUserProfile}
+        onSignOut={signOutSalon}
+      />
     );
   }
 
@@ -218,11 +261,6 @@ function SalonAppShell() {
 
       {/* Main Content Area */}
       <main className="flex-1 min-w-0">
-        {!firebaseUser && (
-          <div className="bg-[#FDF1E4] border-b border-[#F4D8B8] px-4 py-2.5 text-xs font-medium text-[#9C5314] text-center">
-            Nema aktivne Firebase sesije na ovom uređaju — zaštićeni podaci salona iz baze nisu učitani dok se ne uspostavi važeća sesija postojećeg naloga.
-          </div>
-        )}
 
         {!isOnline && (
           <div className="bg-[#FDF1E4] border-b border-[#F4D8B8] px-4 py-2 text-xs font-medium text-[#9C5314] flex items-center justify-center gap-2">
