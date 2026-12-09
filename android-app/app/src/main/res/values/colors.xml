@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="salon_ivory">#FAF7F2</color>
+    <color name="salon_cream">#F3EDE3</color>
+    <color name="salon_charcoal">#221F1D</color>
+    <color name="salon_blush">#C4797F</color>
+    <color name="salon_gold">#B5915B</color>
+    <color name="ic_launcher_background">#FAF7F2</color>
+</resources>

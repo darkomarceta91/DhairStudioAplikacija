@@ -60,7 +60,7 @@ import {
 import { syncAppointmentReminders } from '../utils/notifications';
 
 const SALON_ID = 'dhair-banjaluka';
-const BOOTSTRAP_OWNER_EMAIL = 'darkomarceta91@gmail.com';
+const BOOTSTRAP_OWNER_EMAILS = ['darkomarceta91@gmail.com', 'grigorijeivanovic357@gmail.com'];
 const MODERN_CATALOG_SYNC_KEY = 'dhair_modern_catalog_v2_synced';
 
 export interface CheckoutPayload {
@@ -308,7 +308,8 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           const snap = await getDoc(userRef);
           if (!snap.exists()) {
             const isOwnerEmail =
-              user.email?.toLowerCase() === BOOTSTRAP_OWNER_EMAIL && user.emailVerified;
+              Boolean(user.email && BOOTSTRAP_OWNER_EMAILS.includes(user.email.toLowerCase())) &&
+              user.emailVerified;
             await setDoc(userRef, {
               uid: user.uid,
               email: clamp(user.email || 'staff@dhairstudio.ba', 160),
@@ -641,7 +642,9 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     if (!authReady || !userProfileReady || !uid || !servicesLoaded) return;
     const isOwnerAccount =
-      firebaseUser?.email?.toLowerCase() === BOOTSTRAP_OWNER_EMAIL || currentUser.role === 'owner';
+      Boolean(
+        firebaseUser?.email && BOOTSTRAP_OWNER_EMAILS.includes(firebaseUser.email.toLowerCase())
+      ) || currentUser.role === 'owner';
     if (!isOwnerAccount) return;
 
     try {

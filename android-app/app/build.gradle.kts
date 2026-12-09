@@ -15,6 +15,22 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+
+        buildConfigField(
+            "String",
+            "FIRESTORE_DATABASE_ID",
+            "\"ai-studio-dhairstudiosalon-f247dbcc-6e89-42ce-98f8-cea1203d683c\""
+        )
+        buildConfigField(
+            "String",
+            "SALON_ID",
+            "\"dhair-banjaluka\""
+        )
+        buildConfigField(
+            "String",
+            "GOOGLE_WEB_CLIENT_ID",
+            "\"299994437013-c1dmh3916sdq444hlpr4rvb7qea3mrm6.apps.googleusercontent.com\""
+        )
     }
 
     buildTypes {
@@ -36,6 +52,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -52,6 +69,14 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.navigation:navigation-compose:2.8.3")
+
+    // Background sync (Spark-compatible periodic Firestore sync)
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+
+    // Google Sign-In via Credential Manager
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 
     // Firebase Free Spark Plan (Auth + Cloud Firestore with offline cache)
     implementation(platform("com.google.firebase:firebase-bom:33.5.1"))
