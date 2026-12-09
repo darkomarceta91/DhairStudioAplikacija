@@ -12,7 +12,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Message
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,19 +27,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ba.dhairstudio.salonmanager.data.model.Appointment
 import ba.dhairstudio.salonmanager.data.model.AppointmentStatus
 import ba.dhairstudio.salonmanager.data.model.Customer
-import ba.dhairstudio.salonmanager.data.model.TreatmentFormula
 import ba.dhairstudio.salonmanager.ui.theme.*
 import ba.dhairstudio.salonmanager.utils.MessageTemplateType
 import ba.dhairstudio.salonmanager.utils.SalonFormatters
 import ba.dhairstudio.salonmanager.utils.SalonMessaging
 import ba.dhairstudio.salonmanager.viewmodel.SalonUiState
 import java.time.LocalDate
-import java.time.YearMonth
 
 @Composable
 fun CalendarScreen(
@@ -506,10 +508,8 @@ fun CustomersScreen(
             onOpenMessageForCustomer = onOpenMessageForCustomer,
             onBookNextForCustomer = onBookNextForCustomer
         )
-        return
-    }
-
-    val filtered = remember(state.customers, search) {
+    } else {
+        val filtered = remember(state.customers, search) {
         val q = search.trim().lowercase()
         val sorted = state.customers.sortedBy { it.fullName.lowercase() }
         if (q.isBlank()) sorted
@@ -636,17 +636,18 @@ fun CustomersScreen(
         }
     }
 
-    if (showAddCustomer) {
-        AddCustomerDialog(
-            existingCustomers = state.customers,
-            onDismiss = { showAddCustomer = false },
-            onSave = { newCust ->
-                onCreateCustomer(newCust) { createdId ->
-                    showAddCustomer = false
-                    selectedCustomerId = createdId
+        if (showAddCustomer) {
+            AddCustomerDialog(
+                existingCustomers = state.customers,
+                onDismiss = { showAddCustomer = false },
+                onSave = { newCust ->
+                    onCreateCustomer(newCust) { createdId ->
+                        showAddCustomer = false
+                        selectedCustomerId = createdId
+                    }
                 }
-            }
-        )
+            )
+        }
     }
 }
 
@@ -1114,18 +1115,19 @@ private fun AddCustomerDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (firstName.isBlank() || phone.isBlank()) return@Button
-                    onSave(
-                        Customer(
-                            firstName = firstName.trim(),
-                            lastName = lastName.trim(),
-                            phone = phone.trim(),
-                            birthDate = birthDate.trim().takeIf { it.length == 10 },
-                            preferences = preferences.trim().takeIf { it.isNotBlank() },
-                            notes = notes.trim(),
-                            firstVisitDate = SalonFormatters.todayIso()
+                    if (firstName.isNotBlank() && phone.isNotBlank()) {
+                        onSave(
+                            Customer(
+                                firstName = firstName.trim(),
+                                lastName = lastName.trim(),
+                                phone = phone.trim(),
+                                birthDate = birthDate.trim().takeIf { it.length == 10 },
+                                preferences = preferences.trim().takeIf { it.isNotBlank() },
+                                notes = notes.trim(),
+                                firstVisitDate = SalonFormatters.todayIso()
+                            )
                         )
-                    )
+                    }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal)
             ) {

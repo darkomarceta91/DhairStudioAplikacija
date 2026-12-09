@@ -1,7 +1,6 @@
 package ba.dhairstudio.salonmanager.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -10,7 +9,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -455,99 +455,104 @@ fun AddEditAppointmentSheet(
                 onClick = {
                     if (conflictApt != null) {
                         errorMsg = "Odabrani termin se preklapa sa postojećim terminom."
-                        return@Button
-                    }
-                    val empName = selectedEmp?.name ?: "Dragana"
-                    val empIdFinal = selectedEmp?.id ?: "emp-dragana"
-                    val srvList = if (selectedServices.isNotEmpty()) {
-                        selectedServices
                     } else {
-                        listOf(
-                            AppointmentServiceItem(
-                                serviceId = "custom-service",
-                                serviceName = "Frizerska usluga",
-                                durationMinutes = durationMinutes,
-                                priceBam = priceBam
-                            )
-                        )
-                    }
-                    val srvTitle = srvList.joinToString(" + ") { it.serviceName }
-
-                    if (editingAppointment == null) {
-                        var custId = ""
-                        var custName = ""
-                        var custPhone = ""
-                        if (clientMode == "existing") {
-                            val chosen = state.customers.firstOrNull { it.id == selectedCustomerId }
-                            if (chosen == null) {
-                                errorMsg = "Odaberite postojeću klijenticu ili prebacite na 'Nova klijentica'."
-                                return@Button
-                            }
-                            custId = chosen.id
-                            custName = chosen.fullName
-                            custPhone = chosen.phone
+                        val empName = selectedEmp?.name ?: "Dragana"
+                        val empIdFinal = selectedEmp?.id ?: "emp-dragana"
+                        val srvList = if (selectedServices.isNotEmpty()) {
+                            selectedServices
                         } else {
-                            if (newFirstName.isBlank() || newPhone.isBlank()) {
-                                errorMsg = "Unesite ime i broj telefona nove klijentice."
-                                return@Button
-                            }
-                            custName = "$newFirstName $newLastName".trim()
-                            custPhone = newPhone.trim()
+                            listOf(
+                                AppointmentServiceItem(
+                                    serviceId = "custom-service",
+                                    serviceName = "Frizerska usluga",
+                                    durationMinutes = durationMinutes,
+                                    priceBam = priceBam
+                                )
+                            )
                         }
+                        val srvTitle = srvList.joinToString(" + ") { it.serviceName }
 
-                        val draft = Appointment(
-                            customerId = custId,
-                            customerName = custName,
-                            customerPhone = custPhone,
-                            date = dateIso.trim(),
-                            startTime = startTime.trim(),
-                            durationMinutes = durationMinutes,
-                            serviceId = srvList.first().serviceId,
-                            serviceName = srvTitle,
-                            services = srvList,
-                            priceBam = priceBam,
-                            discountBam = 0.0,
-                            finalAmountBam = priceBam,
-                            employeeId = empIdFinal,
-                            employeeName = empName,
-                            status = status.wireValue,
-                            note = note.trim()
-                        )
-                        onCreateAppointment(draft, newFirstName.trim(), newLastName.trim()) { _, _ ->
+                        if (editingAppointment == null) {
+                            var custId = ""
+                            var custName = ""
+                            var custPhone = ""
+                            var validationError: String? = null
+                            if (clientMode == "existing") {
+                                val chosen = state.customers.firstOrNull { it.id == selectedCustomerId }
+                                if (chosen == null) {
+                                    validationError = "Odaberite postojeću klijenticu ili prebacite na 'Nova klijentica'."
+                                } else {
+                                    custId = chosen.id
+                                    custName = chosen.fullName
+                                    custPhone = chosen.phone
+                                }
+                            } else {
+                                if (newFirstName.isBlank() || newPhone.isBlank()) {
+                                    validationError = "Unesite ime i broj telefona nove klijentice."
+                                } else {
+                                    custName = "$newFirstName $newLastName".trim()
+                                    custPhone = newPhone.trim()
+                                }
+                            }
+
+                            if (validationError != null) {
+                                errorMsg = validationError
+                            } else {
+                                val draft = Appointment(
+                                    customerId = custId,
+                                    customerName = custName,
+                                    customerPhone = custPhone,
+                                    date = dateIso.trim(),
+                                    startTime = startTime.trim(),
+                                    durationMinutes = durationMinutes,
+                                    serviceId = srvList.first().serviceId,
+                                    serviceName = srvTitle,
+                                    services = srvList,
+                                    priceBam = priceBam,
+                                    discountBam = 0.0,
+                                    finalAmountBam = priceBam,
+                                    employeeId = empIdFinal,
+                                    employeeName = empName,
+                                    status = status.wireValue,
+                                    note = note.trim()
+                                )
+                                onCreateAppointment(draft, newFirstName.trim(), newLastName.trim()) { _, _ ->
+                                    onDismiss()
+                                }
+                            }
+                        } else {
+                            val changed = mutableMapOf<String, Any>()
+                            if (dateIso.trim() != editingAppointment.date) changed["date"] = dateIso.trim()
+                            if (startTime.trim() != editingAppointment.startTime) changed["startTime"] = startTime.trim()
+                            if (durationMinutes != editingAppointment.durationMinutes) changed["durationMinutes"] = durationMinutes
+                            if (priceBam != editingAppointment.priceBam) {
+                                changed["priceBam"] = priceBam
+                                changed["finalAmountBam"] = (priceBam - editingAppointment.discountBam).coerceAtLeast(0.0)
+                            }
+                            if (empIdFinal != editingAppointment.employeeId) {
+                                changed["employeeId"] = empIdFinal
+                                changed["employeeName"] = empName
+                            }
+                            if (srvTitle != editingAppointment.serviceName) {
+                                changed["serviceId"] = srvList.first().serviceId
+                                changed["serviceName"] = srvTitle
+                                changed["services"] = srvList.map { s ->
+                                    mapOf(
+                                        "serviceId" to s.serviceId,
+                                        "serviceName" to s.serviceName,
+                                        "durationMinutes" to s.durationMinutes,
+                                        "priceBam" to s.priceBam
+                                    )
+                                }
+                            }
+                            if (status.wireValue != editingAppointment.status) changed["status"] = status.wireValue
+                            if (note.trim() != editingAppointment.note) changed["note"] = note.trim()
+
+                            if (changed.isNotEmpty()) {
+                                onUpdatePartial(editingAppointment.id, changed)
+                            }
                             onDismiss()
                         }
-                    } else {
-                        val changed = mutableMapOf<String, Any>()
-                        if (dateIso.trim() != editingAppointment.date) changed["date"] = dateIso.trim()
-                        if (startTime.trim() != editingAppointment.startTime) changed["startTime"] = startTime.trim()
-                        if (durationMinutes != editingAppointment.durationMinutes) changed["durationMinutes"] = durationMinutes
-                        if (priceBam != editingAppointment.priceBam) {
-                            changed["priceBam"] = priceBam
-                            changed["finalAmountBam"] = (priceBam - editingAppointment.discountBam).coerceAtLeast(0.0)
-                        }
-                        if (empIdFinal != editingAppointment.employeeId) {
-                            changed["employeeId"] = empIdFinal
-                            changed["employeeName"] = empName
-                        }
-                        if (srvTitle != editingAppointment.serviceName) {
-                            changed["serviceId"] = srvList.first().serviceId
-                            changed["serviceName"] = srvTitle
-                            changed["services"] = srvList.map { s ->
-                                mapOf(
-                                    "serviceId" to s.serviceId,
-                                    "serviceName" to s.serviceName,
-                                    "durationMinutes" to s.durationMinutes,
-                                    "priceBam" to s.priceBam
-                                )
-                            }
-                        }
-                        if (status.wireValue != editingAppointment.status) changed["status"] = status.wireValue
-                        if (note.trim() != editingAppointment.note) changed["note"] = note.trim()
-
-                        if (changed.isNotEmpty()) {
-                            onUpdatePartial(editingAppointment.id, changed)
-                        }
-                        onDismiss()
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal),
@@ -1144,8 +1149,9 @@ fun CheckoutSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (finishedSummary != null) {
-                val (pts, nextIso) = finishedSummary!!
+            val summary = finishedSummary
+            if (summary != null) {
+                val (pts, nextIso) = summary
                 Text("Naplata uspješno završena", style = MaterialTheme.typography.titleLarge, color = SalonGreen)
                 Text(
                     text = if (pts > 0.0) "Dodijeljeno ${pts.toInt()} bodova lojalnosti klijentici ${appointment.customerName}."
@@ -1167,154 +1173,49 @@ fun CheckoutSheet(
                 OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
                     Text("Zatvori")
                 }
-                return@Column
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Završetak tretmana i naplata", style = MaterialTheme.typography.titleLarge)
-                    Text("${appointment.customerName} · ${appointment.employeeName}", style = MaterialTheme.typography.bodySmall, color = SalonTaupe)
-                }
-                IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, contentDescription = "Zatvori") }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Dodaj / ukloni usluge", style = MaterialTheme.typography.labelLarge)
+            } else {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    activeServices.forEach { srv ->
-                        val added = selectedServices.any { it.serviceId == srv.id }
-                        SalonChip(
-                            label = "${srv.name} (${SalonFormatters.formatBam(srv.defaultPriceBam)})",
-                            selected = added,
-                            onClick = {
-                                selectedServices = if (added && selectedServices.size > 1) {
-                                    selectedServices.filterNot { it.serviceId == srv.id }
-                                } else if (!added) {
-                                    selectedServices + AppointmentServiceItem(
-                                        serviceId = srv.id,
-                                        serviceName = srv.name,
-                                        durationMinutes = srv.defaultDurationMinutes,
-                                        priceBam = srv.defaultPriceBam
-                                    )
-                                } else selectedServices
-                            }
-                        )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Završetak tretmana i naplata", style = MaterialTheme.typography.titleLarge)
+                        Text("${appointment.customerName} · ${appointment.employeeName}", style = MaterialTheme.typography.bodySmall, color = SalonTaupe)
                     }
+                    IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, contentDescription = "Zatvori") }
                 }
-            }
 
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = SalonCard),
-                border = BorderStroke(1.dp, SalonBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    selectedServices.forEachIndexed { idx, s ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(s.serviceName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                            OutlinedTextField(
-                                value = s.priceBam.toString(),
-                                onValueChange = { v ->
-                                    val newPrice = parseDecimalInput(v, s.priceBam).coerceAtLeast(0.0)
-                                    selectedServices = selectedServices.mapIndexed { i, item ->
-                                        if (i == idx) item.copy(priceBam = newPrice) else item
-                                    }
-                                },
-                                label = { Text("KM") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                singleLine = true,
-                                modifier = Modifier.width(100.dp)
-                            )
-                        }
-                    }
-
-                    HorizontalDivider(color = SalonBorder)
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = discountText,
-                            onValueChange = { discountText = it },
-                            label = { Text("Popust (KM)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                            Text("Za naplatu", style = MaterialTheme.typography.labelSmall, color = SalonTaupe)
-                            Text(
-                                text = SalonFormatters.formatBam(finalAmount),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = SalonCharcoal,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Status i način plaćanja", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PaymentStatus.entries.forEach { ps ->
-                        SalonChip(
-                            label = ps.label,
-                            selected = paymentStatus == ps,
-                            onClick = {
-                                paymentStatus = ps
-                                paidNowText = when (ps) {
-                                    PaymentStatus.PLACENO -> remainingNeeded.toString()
-                                    PaymentStatus.DJELIMICNO -> (remainingNeeded / 2.0).toInt().toString()
-                                    PaymentStatus.NIJE_PLACENO -> "0"
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Dodaj / ukloni usluge", style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        activeServices.forEach { srv ->
+                            val added = selectedServices.any { it.serviceId == srv.id }
+                            SalonChip(
+                                label = "${srv.name} (${SalonFormatters.formatBam(srv.defaultPriceBam)})",
+                                selected = added,
+                                onClick = {
+                                    selectedServices = if (added && selectedServices.size > 1) {
+                                        selectedServices.filterNot { it.serviceId == srv.id }
+                                    } else if (!added) {
+                                        selectedServices + AppointmentServiceItem(
+                                            serviceId = srv.id,
+                                            serviceName = srv.name,
+                                            durationMinutes = srv.defaultDurationMinutes,
+                                            priceBam = srv.defaultPriceBam
+                                        )
+                                    } else selectedServices
                                 }
-                            }
-                        )
+                            )
+                        }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PaymentMethod.entries.forEach { pm ->
-                        SalonChip(
-                            label = pm.label,
-                            selected = paymentMethod == pm,
-                            onClick = { paymentMethod = pm }
-                        )
-                    }
-                }
-                if (paymentStatus != PaymentStatus.NIJE_PLACENO) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = paidNowText,
-                            onValueChange = { paidNowText = it },
-                            label = { Text("Uplaćeno sada (KM)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = paymentNote,
-                            onValueChange = { paymentNote = it },
-                            label = { Text("Opis uplate") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
 
-            if (state.materials.isNotEmpty()) {
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = SalonCard),
@@ -1322,113 +1223,217 @@ fun CheckoutSheet(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Utrošak materijala (opcionalno)", style = MaterialTheme.typography.titleSmall)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            state.materials.forEach { mat ->
-                                val already = selectedMaterialUsages.any { it.materialId == mat.id }
-                                SalonChip(
-                                    label = "${mat.name} (${mat.quantity} ${mat.unit})",
-                                    selected = already,
-                                    onClick = {
-                                        selectedMaterialUsages = if (already) {
-                                            selectedMaterialUsages.filterNot { it.materialId == mat.id }
-                                        } else {
-                                            selectedMaterialUsages + MaterialUsageEntry(
-                                                materialId = mat.id,
-                                                materialName = mat.name,
-                                                quantityUsed = 1.0,
-                                                unit = mat.unit
-                                            )
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                        selectedMaterialUsages.forEachIndexed { idx, entry ->
+                        selectedServices.forEachIndexed { idx, s ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("${entry.materialName} (${entry.unit})", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                Text(s.serviceName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                                 OutlinedTextField(
-                                    value = entry.quantityUsed.toString(),
+                                    value = s.priceBam.toString(),
                                     onValueChange = { v ->
-                                        val q = parseDecimalInput(v, entry.quantityUsed).coerceAtLeast(0.0)
-                                        selectedMaterialUsages = selectedMaterialUsages.mapIndexed { i, m ->
-                                            if (i == idx) m.copy(quantityUsed = q) else m
+                                        val newPrice = parseDecimalInput(v, s.priceBam).coerceAtLeast(0.0)
+                                        selectedServices = selectedServices.mapIndexed { i, item ->
+                                            if (i == idx) item.copy(priceBam = newPrice) else item
                                         }
                                     },
-                                    label = { Text("Utrošeno") },
+                                    label = { Text("KM") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     singleLine = true,
-                                    modifier = Modifier.width(110.dp)
+                                    modifier = Modifier.width(100.dp)
                                 )
                             }
                         }
-                        if (selectedMaterialUsages.isNotEmpty()) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.clickable { confirmMaterialDeduction = !confirmMaterialDeduction }
-                            ) {
-                                Checkbox(
-                                    checked = confirmMaterialDeduction,
-                                    onCheckedChange = { confirmMaterialDeduction = it }
-                                )
+
+                        HorizontalDivider(color = SalonBorder)
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = discountText,
+                                onValueChange = { discountText = it },
+                                label = { Text("Popust (KM)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                                Text("Za naplatu", style = MaterialTheme.typography.labelSmall, color = SalonTaupe)
                                 Text(
-                                    "Potvrđujem skidanje utrošenih količina sa zaliha salona.",
-                                    style = MaterialTheme.typography.bodySmall
+                                    text = SalonFormatters.formatBam(finalAmount),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = SalonCharcoal,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
                     }
                 }
-            }
 
-            OutlinedTextField(
-                value = nextVisitDate,
-                onValueChange = { nextVisitDate = it },
-                label = { Text("Preporučeni datum naredne posjete (YYYY-MM-DD)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Button(
-                onClick = {
-                    val paidNow = if (paymentStatus == PaymentStatus.NIJE_PLACENO) 0.0
-                    else parseDecimalInput(paidNowText, remainingNeeded)
-
-                    onCompleteCheckout(
-                        CheckoutRequest(
-                            appointment = appointment,
-                            services = selectedServices,
-                            discountBam = discount,
-                            paidNowBam = paidNow,
-                            paymentMethod = paymentMethod,
-                            paymentStatus = paymentStatus,
-                            paymentNote = paymentNote,
-                            treatmentFormulas = appointment.effectiveFormulas(),
-                            materialUsages = selectedMaterialUsages,
-                            confirmMaterialDeduction = confirmMaterialDeduction,
-                            nextVisitSuggestedDate = nextVisitDate.trim().takeIf { it.length == 10 },
-                            loyaltySettings = state.settings.loyaltySettings,
-                            customer = customer,
-                            allMaterials = state.materials
-                        )
-                    ) { earnedPts, nextIso ->
-                        finishedSummary = earnedPts to nextIso
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Status i način plaćanja", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PaymentStatus.entries.forEach { ps ->
+                            SalonChip(
+                                label = ps.label,
+                                selected = paymentStatus == ps,
+                                onClick = {
+                                    paymentStatus = ps
+                                    paidNowText = when (ps) {
+                                        PaymentStatus.PLACENO -> remainingNeeded.toString()
+                                        PaymentStatus.DJELIMICNO -> (remainingNeeded / 2.0).toInt().toString()
+                                        PaymentStatus.NIJE_PLACENO -> "0"
+                                    }
+                                }
+                            )
+                        }
                     }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().height(50.dp)
-            ) {
-                Text("Završi tretman i potvrdi naplatu", fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PaymentMethod.entries.forEach { pm ->
+                            SalonChip(
+                                label = pm.label,
+                                selected = paymentMethod == pm,
+                                onClick = { paymentMethod = pm }
+                            )
+                        }
+                    }
+                    if (paymentStatus != PaymentStatus.NIJE_PLACENO) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = paidNowText,
+                                onValueChange = { paidNowText = it },
+                                label = { Text("Uplaćeno sada (KM)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = paymentNote,
+                                onValueChange = { paymentNote = it },
+                                label = { Text("Opis uplate") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
+                if (state.materials.isNotEmpty()) {
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = SalonCard),
+                        border = BorderStroke(1.dp, SalonBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Utrošak materijala (opcionalno)", style = MaterialTheme.typography.titleSmall)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                state.materials.forEach { mat ->
+                                    val already = selectedMaterialUsages.any { it.materialId == mat.id }
+                                    SalonChip(
+                                        label = "${mat.name} (${mat.quantity} ${mat.unit})",
+                                        selected = already,
+                                        onClick = {
+                                            selectedMaterialUsages = if (already) {
+                                                selectedMaterialUsages.filterNot { it.materialId == mat.id }
+                                            } else {
+                                                selectedMaterialUsages + MaterialUsageEntry(
+                                                    materialId = mat.id,
+                                                    materialName = mat.name,
+                                                    quantityUsed = 1.0,
+                                                    unit = mat.unit
+                                                )
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                            selectedMaterialUsages.forEachIndexed { idx, entry ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("${entry.materialName} (${entry.unit})", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                    OutlinedTextField(
+                                        value = entry.quantityUsed.toString(),
+                                        onValueChange = { v ->
+                                            val q = parseDecimalInput(v, entry.quantityUsed).coerceAtLeast(0.0)
+                                            selectedMaterialUsages = selectedMaterialUsages.mapIndexed { i, m ->
+                                                if (i == idx) m.copy(quantityUsed = q) else m
+                                            }
+                                        },
+                                        label = { Text("Utrošeno") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        singleLine = true,
+                                        modifier = Modifier.width(110.dp)
+                                    )
+                                }
+                            }
+                            if (selectedMaterialUsages.isNotEmpty()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.clickable { confirmMaterialDeduction = !confirmMaterialDeduction }
+                                ) {
+                                    Checkbox(
+                                        checked = confirmMaterialDeduction,
+                                        onCheckedChange = { confirmMaterialDeduction = it }
+                                    )
+                                    Text(
+                                        "Potvrđujem skidanje utrošenih količina sa zaliha salona.",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = nextVisitDate,
+                    onValueChange = { nextVisitDate = it },
+                    label = { Text("Preporučeni datum naredne posjete (YYYY-MM-DD)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Button(
+                    onClick = {
+                        val paidNow = if (paymentStatus == PaymentStatus.NIJE_PLACENO) 0.0
+                        else parseDecimalInput(paidNowText, remainingNeeded)
+
+                        onCompleteCheckout(
+                            CheckoutRequest(
+                                appointment = appointment,
+                                services = selectedServices,
+                                discountBam = discount,
+                                paidNowBam = paidNow,
+                                paymentMethod = paymentMethod,
+                                paymentStatus = paymentStatus,
+                                paymentNote = paymentNote,
+                                treatmentFormulas = appointment.effectiveFormulas(),
+                                materialUsages = selectedMaterialUsages,
+                                confirmMaterialDeduction = confirmMaterialDeduction,
+                                nextVisitSuggestedDate = nextVisitDate.trim().takeIf { it.length == 10 },
+                                loyaltySettings = state.settings.loyaltySettings,
+                                customer = customer,
+                                allMaterials = state.materials
+                            )
+                        ) { earnedPts, nextIso ->
+                            finishedSummary = earnedPts to nextIso
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                ) {
+                    Text("Završi tretman i potvrdi naplatu", fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }

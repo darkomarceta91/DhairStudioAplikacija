@@ -462,7 +462,7 @@ private fun MainScaffold(
             prefillEmployeeId = req.prefillEmployeeId,
             prefillCustomerId = req.prefillCustomerId,
             onDismiss = { draftRequest = null },
-            onCreateAppointment = { draft, fName, lName, _ ->
+            onCreateAppointment = { draft, fName, lName, onDone ->
                 vm.createAppointmentWithCustomer(draft, fName, lName) { savedApt, offerImmediate ->
                     if (offerImmediate) {
                         reminderTarget = ReminderSheetTarget(
@@ -471,6 +471,7 @@ private fun MainScaffold(
                             isAutoReminder = true
                         )
                     }
+                    onDone(savedApt, offerImmediate)
                 }
             },
             onUpdatePartial = vm::updateAppointmentPartial

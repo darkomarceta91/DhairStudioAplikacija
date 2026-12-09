@@ -12,12 +12,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -178,7 +177,8 @@ fun ServicesScreen(
                 editingService = null
             },
             onSave = { srv ->
-                if (editingService == null) {
+                val target = editingService
+                if (target == null) {
                     onCreateService(srv)
                 } else {
                     val patch = mutableMapOf<String, Any>(
@@ -190,7 +190,7 @@ fun ServicesScreen(
                     )
                     srv.description?.let { patch["description"] = it }
                     srv.recommendedIntervalDays?.let { patch["recommendedIntervalDays"] = it }
-                    onUpdateServiceFields(editingService!!.id, patch)
+                    onUpdateServiceFields(target.id, patch)
                 }
                 showCreateDialog = false
                 editingService = null
@@ -250,19 +250,20 @@ private fun ServiceEditDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (name.isBlank()) return@Button
-                    onSave(
-                        ServiceItem(
-                            id = initial?.id.orEmpty(),
-                            name = name.trim(),
-                            category = category.trim().ifBlank { "Šišanje" },
-                            defaultDurationMinutes = durationText.toIntOrNull()?.coerceIn(15, 600) ?: 45,
-                            defaultPriceBam = parseDecimalInput(priceText, 30.0).coerceIn(0.0, 10000.0),
-                            recommendedIntervalDays = intervalText.toIntOrNull()?.coerceIn(0, 365),
-                            description = description.trim().takeIf { it.isNotBlank() },
-                            active = initial?.active ?: true
+                    if (name.isNotBlank()) {
+                        onSave(
+                            ServiceItem(
+                                id = initial?.id.orEmpty(),
+                                name = name.trim(),
+                                category = category.trim().ifBlank { "Šišanje" },
+                                defaultDurationMinutes = durationText.toIntOrNull()?.coerceIn(15, 600) ?: 45,
+                                defaultPriceBam = parseDecimalInput(priceText, 30.0).coerceIn(0.0, 10000.0),
+                                recommendedIntervalDays = intervalText.toIntOrNull()?.coerceIn(0, 365),
+                                description = description.trim().takeIf { it.isNotBlank() },
+                                active = initial?.active ?: true
+                            )
                         )
-                    )
+                    }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal)
             ) { Text("Sačuvaj") }
@@ -433,17 +434,18 @@ private fun AddEmployeeDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (name.isBlank()) return@Button
-                    onSave(
-                        Employee(
-                            name = name.trim(),
-                            title = title.trim().ifBlank { "Frizer stilista" },
-                            phone = phone.trim(),
-                            role = role,
-                            active = true,
-                            schedule = SalonFormatters.defaultWorkingHours()
+                    if (name.isNotBlank()) {
+                        onSave(
+                            Employee(
+                                name = name.trim(),
+                                title = title.trim().ifBlank { "Frizer stilista" },
+                                phone = phone.trim(),
+                                role = role,
+                                active = true,
+                                schedule = SalonFormatters.defaultWorkingHours()
+                            )
                         )
-                    )
+                    }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal)
             ) { Text("Sačuvaj") }
@@ -792,19 +794,20 @@ private fun AddMaterialDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (name.isBlank()) return@Button
-                    onSave(
-                        MaterialItem(
-                            name = name.trim(),
-                            brand = brand.trim(),
-                            category = category.trim().ifBlank { "Boje za kosu" },
-                            quantity = parseDecimalInput(qtyText, 0.0).coerceAtLeast(0.0),
-                            unit = unit.trim().ifBlank { "kom" },
-                            minThreshold = parseDecimalInput(thresholdText, 1.0).coerceAtLeast(0.0),
-                            purchasePriceBam = priceText.takeIf { it.isNotBlank() }?.let { parseDecimalInput(it, 0.0) },
-                            lastPurchaseDate = SalonFormatters.todayIso()
+                    if (name.isNotBlank()) {
+                        onSave(
+                            MaterialItem(
+                                name = name.trim(),
+                                brand = brand.trim(),
+                                category = category.trim().ifBlank { "Boje za kosu" },
+                                quantity = parseDecimalInput(qtyText, 0.0).coerceAtLeast(0.0),
+                                unit = unit.trim().ifBlank { "kom" },
+                                minThreshold = parseDecimalInput(thresholdText, 1.0).coerceAtLeast(0.0),
+                                purchasePriceBam = priceText.takeIf { it.isNotBlank() }?.let { parseDecimalInput(it, 0.0) },
+                                lastPurchaseDate = SalonFormatters.todayIso()
+                            )
                         )
-                    )
+                    }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal)
             ) { Text("Sačuvaj") }

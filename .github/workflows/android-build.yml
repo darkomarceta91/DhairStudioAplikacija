@@ -103,9 +103,9 @@ jobs:
         run: |
           if [ -f "./gradlew" ]; then
             chmod +x ./gradlew
-            ./gradlew compileDebugKotlin assembleDebug --no-daemon --stacktrace
+            ./gradlew compileDebugKotlin assembleDebug --no-daemon --stacktrace --console=plain
           else
-            gradle compileDebugKotlin assembleDebug --no-daemon --stacktrace
+            gradle compileDebugKotlin assembleDebug --no-daemon --stacktrace --console=plain
           fi
 
       - name: Verify Debug APK

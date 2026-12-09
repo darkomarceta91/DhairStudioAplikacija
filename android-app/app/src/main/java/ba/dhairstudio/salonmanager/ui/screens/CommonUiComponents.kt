@@ -31,6 +31,7 @@ import ba.dhairstudio.salonmanager.data.model.PaymentStatus
 import ba.dhairstudio.salonmanager.ui.theme.*
 import ba.dhairstudio.salonmanager.utils.SalonFormatters
 import java.time.LocalDate
+import java.util.Locale
 
 val SalonGreen = Color(0xFF1E6E46)
 val SalonGreenSoft = Color(0xFFE7F4ED)
@@ -254,7 +255,7 @@ fun isBirthdayNearOrToday(customer: Customer): Boolean {
     val monthDay = bd.substring(5, 10) // MM-DD
     for (offset in -2L..7L) {
         val check = today.plusDays(offset)
-        val mmdd = String.format("%02d-%02d", check.monthValue, check.dayOfMonth)
+        val mmdd = String.format(Locale.US, "%02d-%02d", check.monthValue, check.dayOfMonth)
         if (mmdd == monthDay) return true
     }
     return false
