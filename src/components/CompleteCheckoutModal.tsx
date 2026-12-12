@@ -7,7 +7,6 @@ import {
   MaterialUsageEntry,
   PAYMENT_METHOD_LABELS,
   PaymentMethod,
-  PaymentStatus,
   TreatmentDetails,
 } from '../types/salon';
 import {
@@ -36,7 +35,6 @@ export const CompleteCheckoutModal: React.FC<CompleteCheckoutModalProps> = ({
   const [selectedServices, setSelectedServices] = useState<AppointmentServiceItem[]>([]);
   const [extraServiceId, setExtraServiceId] = useState<string>('');
   const [discountBam, setDiscountBam] = useState<string>('0');
-  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('placeno');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('gotovina');
   const [paidNowBam, setPaidNowBam] = useState<string>('0');
   const [paymentNote, setPaymentNote] = useState<string>('');
@@ -73,7 +71,6 @@ export const CompleteCheckoutModal: React.FC<CompleteCheckoutModalProps> = ({
     const alreadyPaid = getAppointmentPaidAmount(appointment);
     const remaining = Math.max(0, finalAmt - alreadyPaid);
 
-    setPaymentStatus('placeno');
     setPaymentMethod(appointment.paymentMethod || 'gotovina');
     setPaidNowBam(String(remaining));
     setPaymentNote('');
@@ -105,12 +102,8 @@ export const CompleteCheckoutModal: React.FC<CompleteCheckoutModalProps> = ({
   }, [appointment, selectedServices, services]);
 
   useEffect(() => {
-    if (paymentStatus === 'placeno') {
-      setPaidNowBam(String(remainingDue));
-    } else if (paymentStatus === 'nije_placeno') {
-      setPaidNowBam('0');
-    }
-  }, [paymentStatus, remainingDue]);
+    setPaidNowBam(String(remainingDue));
+  }, [remainingDue]);
 
   if (!appointment) return null;
 
@@ -164,9 +157,9 @@ export const CompleteCheckoutModal: React.FC<CompleteCheckoutModalProps> = ({
         appointmentId: appointment.id,
         services: selectedServices,
         discountBam: numericDiscount,
-        paidNowBam: paymentStatus === 'nije_placeno' ? 0 : Number(paidNowBam) || 0,
+        paidNowBam: Number(paidNowBam) || finalAmount,
         paymentMethod,
-        paymentStatus,
+        paymentStatus: 'placeno',
         paymentNote,
         treatmentFormulas: formulas,
         materialUsages,
@@ -177,13 +170,7 @@ export const CompleteCheckoutModal: React.FC<CompleteCheckoutModalProps> = ({
       const pointsMsg =
         res.pointsEarned > 0 ? ` (+${res.pointsEarned} bodova lojalnosti)` : '';
       onCompleted(
-        `Tretman završen · ${
-          paymentStatus === 'placeno'
-            ? 'Račun plaćen'
-            : paymentStatus === 'djelimicno'
-            ? 'Djelimična uplata evidentirana'
-            : 'Sačuvano kao neplaćeno dugovanje'
-        }${pointsMsg}.`,
+        `Tretman završen · Račun evidentiran${pointsMsg}.`,
         suggestedNextVisitDate
       );
       if (suggestedNextVisitDate) {
@@ -202,18 +189,18 @@ export const CompleteCheckoutModal: React.FC<CompleteCheckoutModalProps> = ({
 
   if (completedNextDate) {
     return (
-      <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#221F1D]/50 backdrop-blur-xs p-0 sm:p-4">
-        <div className="w-full sm:max-w-md bg-[#FAF7F2] rounded-t-3xl sm:rounded-3xl p-6 border border-[#221F1D]/10 shadow-2xl space-y-4 text-center">
+      <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141210]/50 backdrop-blur-xs p-0 sm:p-4">
+        <div className="w-full sm:max-w-md bg-[#FAF8F4] rounded-t-3xl sm:rounded-3xl p-6 border border-[#C59B43]/30 shadow-2xl space-y-4 text-center">
           <div className="w-12 h-12 rounded-2xl bg-[#E9F5EE] text-[#1F6B3D] flex items-center justify-center mx-auto">
             <Sparkles className="w-6 h-6" />
           </div>
-          <h2 className="font-display text-2xl font-semibold text-[#221F1D]">
+          <h2 className="font-display text-2xl font-semibold text-[#141210]">
             Tretman uspješno završen!
           </h2>
-          <p className="text-sm text-[#57514C]">
+          <p className="text-sm text-[#4D463F]">
             Preporučeni datum naredne posjete za klijenticu{' '}
             <strong>{appointment.customerName}</strong> je{' '}
-            <strong className="text-[#C4797F]">{formatDateDMY(completedNextDate)}.</strong>
+            <strong className="text-[#7A5A1B]">{formatDateDMY(completedNextDate)}.</strong>
           </p>
           <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
             <button
@@ -223,7 +210,7 @@ export const CompleteCheckoutModal: React.FC<CompleteCheckoutModalProps> = ({
                 onClose();
                 onBookNextVisit({ date: target, employeeId: appointment.employeeId });
               }}
-              className="flex-1 min-h-[48px] px-4 rounded-xl bg-[#C4797F] text-white text-sm font-semibold hover:bg-[#b56a70] flex items-center justify-center gap-2 cursor-pointer"
+              className="flex-1 min-h-[48px] px-4 rounded-xl bg-[#B5892F] text-white text-sm font-semibold hover:bg-[#9A7222] flex items-center justify-center gap-2 cursor-pointer"
             >
               <CalendarPlus className="w-4 h-4" />
               Zakaži narednu posjetu
@@ -231,7 +218,7 @@ export const CompleteCheckoutModal: React.FC<CompleteCheckoutModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[48px] px-5 rounded-xl bg-white border border-[#221F1D]/10 text-sm font-medium text-[#221F1D] cursor-pointer"
+              className="min-h-[48px] px-5 rounded-xl bg-white border border-[#141210]/12 text-sm font-medium text-[#141210] cursor-pointer"
             >
               Zatvori
             </button>
@@ -242,14 +229,14 @@ export const CompleteCheckoutModal: React.FC<CompleteCheckoutModalProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#221F1D]/50 backdrop-blur-xs p-0 sm:p-4">
-      <div className="w-full sm:max-w-xl max-h-[92vh] bg-[#FAF7F2] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-[#221F1D]/10 flex flex-col overflow-hidden">
-        <div className="px-5 py-4 bg-white border-b border-[#221F1D]/8 flex items-center justify-between shrink-0">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141210]/50 backdrop-blur-xs p-0 sm:p-4">
+      <div className="w-full sm:max-w-xl max-h-[92vh] bg-[#FAF8F4] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-[#C59B43]/30 flex flex-col overflow-hidden">
+        <div className="px-5 py-4 bg-white border-b border-[#C59B43]/20 flex items-center justify-between shrink-0">
           <div>
-            <p className="text-xs font-semibold text-[#B5915B]">
+            <p className="text-xs font-semibold text-[#7A5A1B]">
               Završetak u {getCurrentTimeHHMM()} · {appointment.customerName}
             </p>
-            <h2 className="font-display text-2xl font-semibold text-[#221F1D]">
+            <h2 className="font-display text-2xl font-semibold text-[#141210]">
               Završi tretman i naplati
             </h2>
           </div>
@@ -257,7 +244,7 @@ export const CompleteCheckoutModal: React.FC<CompleteCheckoutModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Zatvori"
-            className="min-w-[44px] min-h-[44px] rounded-xl bg-[#FAF7F2] flex items-center justify-center text-[#221F1D] cursor-pointer"
+            className="min-w-[44px] min-h-[44px] rounded-xl bg-[#FAF8F4] border border-[#141210]/10 flex items-center justify-center text-[#141210] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -265,25 +252,25 @@ export const CompleteCheckoutModal: React.FC<CompleteCheckoutModalProps> = ({
 
         <form onSubmit={handleConfirmCheckout} className="flex-1 overflow-y-auto p-5 space-y-4">
           {errorMsg && (
-            <div className="rounded-2xl bg-[#FBEAEA] border border-[#F2CACA] p-3 text-xs text-[#9E2F2F]">
+            <div className="rounded-2xl bg-[#141210] border border-[#C59B43]/60 p-3 text-xs text-[#FAF8F4]">
               {errorMsg}
             </div>
           )}
 
           {/* Services & Extra Service */}
-          <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-4 space-y-3">
-            <h3 className="text-sm font-semibold text-[#221F1D]">Izvršene usluge</h3>
+          <div className="rounded-2xl bg-white border border-[#141210]/10 p-4 space-y-3">
+            <h3 className="text-sm font-semibold text-[#141210]">Izvršene usluge</h3>
             <div className="space-y-2">
               {selectedServices.map((srv, idx) => (
                 <div
                   key={`${srv.serviceId}-${idx}`}
-                  className="flex items-center justify-between gap-2 bg-[#FAF7F2] rounded-xl px-3 py-2"
+                  className="flex items-center justify-between gap-2 bg-[#FAF8F4] rounded-xl px-3 py-2"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-[#221F1D] truncate">
+                    <p className="text-sm font-medium text-[#141210] truncate">
                       {srv.serviceName}
                     </p>
-                    <p className="text-xs text-[#6E655F] tabular-nums">
+                    <p className="text-xs text-[#6F675E] tabular-nums">
                       {srv.durationMinutes} min
                     </p>
                   </div>
@@ -298,14 +285,14 @@ export const CompleteCheckoutModal: React.FC<CompleteCheckoutModalProps> = ({
                         prev.map((item, i) => (i === idx ? { ...item, priceBam: val } : item))
                       );
                     }}
-                    className="w-24 min-h-[38px] px-2.5 rounded-lg bg-white border border-[#221F1D]/10 text-right text-sm font-bold tabular-nums"
+                    className="w-24 min-h-[38px] px-2.5 rounded-lg bg-white border border-[#141210]/12 text-right text-sm font-bold tabular-nums"
                   />
-                  <span className="text-xs text-[#6E655F]">KM</span>
+                  <span className="text-xs text-[#6F675E]">KM</span>
                   {selectedServices.length > 1 && (
                     <button
                       type="button"
                       onClick={() => handleRemoveService(idx)}
-                      className="p-1.5 text-[#9E2F2F] hover:bg-[#FBEAEA] rounded-lg cursor-pointer"
+                      className="p-1.5 text-[#141210] hover:bg-[#F5F2ED] rounded-lg cursor-pointer"
                       aria-label="Ukloni uslugu"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -319,7 +306,7 @@ export const CompleteCheckoutModal: React.FC<CompleteCheckoutModalProps> = ({
               <select
                 value={extraServiceId}
                 onChange={(e) => setExtraServiceId(e.target.value)}
-                className="flex-1 min-h-[42px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs sm:text-sm text-[#221F1D]"
+                className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs sm:text-sm text-[#141210]"
               >
                 {services
                   .filter((s) => s.active)
@@ -332,20 +319,20 @@ export const CompleteCheckoutModal: React.FC<CompleteCheckoutModalProps> = ({
               <button
                 type="button"
                 onClick={handleAddExtraService}
-                className="min-h-[42px] px-3.5 rounded-xl bg-[#F3EDE3] border border-[#B5915B]/30 text-xs font-semibold text-[#221F1D] flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                className="min-h-[42px] px-3 rounded-xl bg-[#F7F1E4] border border-[#DEC68E] text-xs font-semibold text-[#141210] flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Plus className="w-4 h-4" />
-                Dodaj uslugu
+                <Plus className="w-4 h-4 shrink-0 text-[#B5892F]" />
+                <span>Dodaj</span>
               </button>
             </div>
           </div>
 
           {/* Discount & Total */}
-          <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-4 space-y-3">
+          <div className="rounded-2xl bg-white border border-[#141210]/10 p-4 space-y-3">
             <div className="flex items-center justify-between gap-4">
               <div>
-                <label className="text-sm font-semibold text-[#221F1D]">Popust (KM)</label>
-                <p className="text-xs text-[#6E655F]">Zbir usluga: {formatBam(totalBasePrice)}</p>
+                <label className="text-sm font-semibold text-[#141210]">Popust (KM)</label>
+                <p className="text-xs text-[#6F675E]">Zbir usluga: {formatBam(totalBasePrice)}</p>
               </div>
               <input
                 type="number"
@@ -354,13 +341,13 @@ export const CompleteCheckoutModal: React.FC<CompleteCheckoutModalProps> = ({
                 step={1}
                 value={discountBam}
                 onChange={(e) => setDiscountBam(e.target.value)}
-                className="w-28 min-h-[42px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-right text-sm font-bold tabular-nums"
+                className="w-28 min-h-[42px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-right text-sm font-bold tabular-nums"
               />
             </div>
 
-            <div className="pt-2 border-t border-[#221F1D]/8 flex items-center justify-between">
-              <span className="text-sm font-semibold text-[#221F1D]">Konačni račun</span>
-              <span className="font-display text-2xl font-bold text-[#221F1D] tabular-nums">
+            <div className="pt-2 border-t border-[#141210]/10 flex items-center justify-between">
+              <span className="text-sm font-semibold text-[#141210]">Konačni račun</span>
+              <span className="font-display text-2xl font-bold text-[#141210] tabular-nums">
                 {formatBam(finalAmount)}
               </span>
             </div>
@@ -371,90 +358,55 @@ export const CompleteCheckoutModal: React.FC<CompleteCheckoutModalProps> = ({
             )}
           </div>
 
-          {/* Payment Status & Method */}
-          <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-4 space-y-3">
-            <h3 className="text-sm font-semibold text-[#221F1D]">Status i način naplate</h3>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  ['placeno', 'Plaćeno'],
-                  ['djelimicno', 'Djelimično'],
-                  ['nije_placeno', 'Nije plaćeno'],
-                ] as Array<[PaymentStatus, string]>
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setPaymentStatus(key)}
-                  className={`min-h-[42px] px-2 rounded-xl text-xs font-semibold border cursor-pointer ${
-                    paymentStatus === key
-                      ? 'bg-[#221F1D] border-[#221F1D] text-white'
-                      : 'bg-[#FAF7F2] border-[#221F1D]/10 text-[#57514C]'
-                  }`}
+          {/* Payment Method (Always Paid) */}
+          <div className="rounded-2xl bg-white border border-[#141210]/10 p-4 space-y-3">
+            <h3 className="text-sm font-semibold text-[#141210]">Način plaćanja</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-[#6F675E] mb-1">
+                  Plaćeno putem
+                </label>
+                <select
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm"
                 >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {paymentStatus !== 'nije_placeno' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                <div>
-                  <label className="block text-xs font-medium text-[#6E655F] mb-1">
-                    Način plaćanja
-                  </label>
-                  <select
-                    value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm"
-                  >
-                    {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m) => (
-                      <option key={m} value={m}>
-                        {PAYMENT_METHOD_LABELS[m]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#6E655F] mb-1">
-                    Uplaćeno sada (KM)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={10000}
-                    step={0.5}
-                    value={paidNowBam}
-                    onChange={(e) => setPaidNowBam(e.target.value)}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm font-bold tabular-nums"
-                  />
-                </div>
+                  {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m) => (
+                    <option key={m} value={m}>
+                      {PAYMENT_METHOD_LABELS[m]}
+                    </option>
+                  ))}
+                </select>
               </div>
-            )}
-
-            <input
-              type="text"
-              value={paymentNote}
-              onChange={(e) => setPaymentNote(e.target.value)}
-              placeholder="Napomena uz naplatu (opcionalno)"
-              className="w-full min-h-[40px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs"
-            />
+              <div>
+                <label className="block text-xs font-medium text-[#6F675E] mb-1">
+                  Napomena (opcionalno)
+                </label>
+                <input
+                  type="text"
+                  value={paymentNote}
+                  onChange={(e) => setPaymentNote(e.target.value)}
+                  placeholder="Napomena uz račun"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs"
+                />
+              </div>
+            </div>
           </div>
 
           {/* Optional Material Consumption (Explicit User Confirmation Required) */}
           {materials.length > 0 && (
-            <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-4 space-y-3">
+            <div className="rounded-2xl bg-white border border-[#141210]/10 p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Package className="w-4 h-4 text-[#B5915B]" />
-                  <h3 className="text-sm font-semibold text-[#221F1D]">
+                  <Package className="w-4 h-4 text-[#B5892F]" />
+                  <h3 className="text-sm font-semibold text-[#141210]">
                     Potrošeni materijal sa zaliha
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={handleAddMaterialRow}
-                  className="text-xs font-semibold text-[#C4797F] hover:underline cursor-pointer"
+                  className="text-xs font-semibold text-[#7A5A1B] hover:underline cursor-pointer"
                 >
                   + Dodaj artikal
                 </button>
@@ -482,7 +434,7 @@ export const CompleteCheckoutModal: React.FC<CompleteCheckoutModalProps> = ({
                             )
                           );
                         }}
-                        className="flex-1 min-h-[38px] px-2.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs"
+                        className="flex-1 min-w-0 min-h-[38px] px-2.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs"
                       >
                         {materials.map((m) => (
                           <option key={m.id} value={m.id}>
@@ -501,26 +453,26 @@ export const CompleteCheckoutModal: React.FC<CompleteCheckoutModalProps> = ({
                             prev.map((row, i) => (i === idx ? { ...row, quantityUsed: qty } : row))
                           );
                         }}
-                        className="w-20 min-h-[38px] px-2 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs text-right tabular-nums"
+                        className="w-20 min-h-[38px] px-2 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs text-right tabular-nums"
                       />
-                      <span className="text-xs text-[#6E655F] w-8">{u.unit}</span>
+                      <span className="text-xs text-[#6F675E] w-8">{u.unit}</span>
                       <button
                         type="button"
                         onClick={() =>
                           setMaterialUsages((prev) => prev.filter((_, i) => i !== idx))
                         }
-                        className="p-1.5 text-[#9E2F2F] cursor-pointer"
+                        className="p-1.5 text-[#141210] cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   ))}
-                  <label className="flex items-center gap-2 text-xs text-[#221F1D] pt-1 cursor-pointer">
+                  <label className="flex items-center gap-2 text-xs text-[#141210] pt-1 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={confirmMaterialDeduction}
                       onChange={(e) => setConfirmMaterialDeduction(e.target.checked)}
-                      className="w-4 h-4 accent-[#C4797F]"
+                      className="w-4 h-4 accent-[#B5892F]"
                     />
                     <span>Potvrđujem skidanje navedenih količina sa stanja zaliha</span>
                   </label>
@@ -530,28 +482,28 @@ export const CompleteCheckoutModal: React.FC<CompleteCheckoutModalProps> = ({
           )}
 
           {suggestedNextVisitDate && (
-            <div className="rounded-2xl bg-[#F3EDE3] border border-[#B5915B]/25 px-4 py-3 text-xs text-[#57514C]">
+            <div className="rounded-2xl bg-[#F7F1E4] border border-[#DEC68E] px-4 py-3 text-xs text-[#4D463F]">
               Preporuka za sljedeću posjetu:{' '}
-              <strong className="text-[#221F1D]">{formatDateDMY(suggestedNextVisitDate)}.</strong>{' '}
+              <strong className="text-[#141210]">{formatDateDMY(suggestedNextVisitDate)}.</strong>{' '}
               (prijedlog bez automatskog zakazivanja)
             </div>
           )}
 
-          <div className="flex items-center gap-3 pt-1">
+          <div className="flex items-center gap-2.5 pt-1">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[48px] px-5 rounded-xl bg-white border border-[#221F1D]/10 text-sm font-medium text-[#221F1D] cursor-pointer"
+              className="min-h-[48px] px-4 rounded-xl bg-white border border-[#141210]/12 text-sm font-medium text-[#141210] whitespace-nowrap shrink-0 cursor-pointer"
             >
               Odustani
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="flex-1 min-h-[48px] px-5 rounded-xl bg-[#221F1D] text-white text-sm font-semibold hover:bg-[#383330] disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer"
+              className="flex-1 min-w-0 min-h-[48px] px-4 rounded-xl bg-[#141210] border border-[#C59B43]/55 text-[#FAF8F4] text-sm font-semibold hover:bg-[#29241F] disabled:opacity-60 flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
             >
-              <Check className="w-4 h-4" />
-              {saving ? 'Čuvanje...' : 'Potvrdi završetak i naplatu'}
+              <Check className="w-4 h-4 text-[#E4C67D] shrink-0" />
+              <span className="truncate">{saving ? 'Čuvanje...' : 'Završi i naplati'}</span>
             </button>
           </div>
         </form>

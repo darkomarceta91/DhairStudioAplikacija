@@ -11,23 +11,23 @@ import {
   Phone,
   Plus,
   Search,
+  Trash2,
   UserPlus,
   X,
 } from 'lucide-react';
 import { useSalon } from '../context/SalonContext';
 import { DEFAULT_LOYALTY_SETTINGS } from '../data/seedData';
-import { Customer, PAYMENT_STATUS_META, STATUS_META, TreatmentDetails } from '../types/salon';
+import { Customer, STATUS_META, TreatmentDetails } from '../types/salon';
 import {
   addDaysISO,
   formatBam,
   formatDateDMY,
   getAppointmentFinalAmount,
-  getAppointmentPaidAmount,
-  getAppointmentPaymentStatus,
   getAppointmentServicesLabel,
   getTodayISO,
   isActiveAppointment,
 } from '../utils/formatters';
+import { PasswordConfirmModal } from './PasswordConfirmModal';
 import { ReminderSendModal } from './ReminderSendModal';
 
 interface CustomersScreenProps {
@@ -51,14 +51,18 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
     currentUser,
     addCustomer,
     updateCustomer,
+    deleteCustomer,
     adjustCustomerLoyaltyPoints,
     findCustomerByPhone,
   } = useSalon();
 
   const isOwner = currentUser.role === 'owner';
   const loyaltyCfg = settings.loyaltySettings || DEFAULT_LOYALTY_SETTINGS;
+  const loyaltyThreshold = Math.max(1, loyaltyCfg.rewardThresholdPoints || 100);
+  const loyaltyDiscountPct = Math.max(0, loyaltyCfg.rewardDiscountPercent || 15);
 
   const [search, setSearch] = useState('');
+  const [directoryFilter, setDirectoryFilter] = useState<'sve' | 'stalne'>('sve');
   const [showNewModal, setShowNewModal] = useState(false);
   const [newFirst, setNewFirst] = useState('');
   const [newLast, setNewLast] = useState('');
@@ -82,6 +86,7 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
 
   // Messaging modal state for customer card
   const [messagingCustomer, setMessagingCustomer] = useState<Customer | null>(null);
+  const [showDeleteCustomerModal, setShowDeleteCustomerModal] = useState(false);
 
   const customerStatsMap = useMemo(() => {
     const map = new Map<
@@ -103,7 +108,7 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
         cur.visits += 1;
       }
       if (apt.status === 'zavrseno') {
-        cur.totalSpent += getAppointmentPaidAmount(apt);
+        cur.totalSpent += getAppointmentFinalAmount(apt);
         if (!cur.lastVisitDate || apt.date > cur.lastVisitDate) {
           cur.lastVisitDate = apt.date;
         }
@@ -117,6 +122,10 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
     const q = search.trim().toLowerCase();
     return customers
       .filter((c) => {
+        if (directoryFilter === 'stalne') {
+          const stats = customerStatsMap.get(c.id);
+          if (!stats || stats.visits < 3) return false;
+        }
         if (!q) return true;
         return (
           `${c.firstName} ${c.lastName}`.toLowerCase().includes(q) ||
@@ -126,7 +135,7 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
         );
       })
       .sort((a, b) => a.firstName.localeCompare(b.firstName));
-  }, [customers, search]);
+  }, [customers, search, directoryFilter, customerStatsMap]);
 
   const activeCustomer = useMemo(
     () => customers.find((c) => c.id === selectedCustomerId) || null,
@@ -273,7 +282,7 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
 
     const points = activeCustomer.loyaltyPoints || 0;
     const rewardEligible =
-      loyaltyCfg.enabled && points >= loyaltyCfg.rewardThresholdPoints;
+      loyaltyCfg.enabled && points >= loyaltyThreshold;
 
     const todayMD = getTodayISO().slice(5);
     const isBirthdayToday =
@@ -281,142 +290,168 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
 
     return (
       <div className="space-y-5 pb-24 lg:pb-10">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => {
               setEditingProfile(false);
               onSelectCustomer(null);
             }}
-            className="min-h-[44px] px-4 rounded-xl bg-white border border-[#221F1D]/10 text-sm font-medium text-[#221F1D] hover:bg-[#F3EDE3] flex items-center gap-2 cursor-pointer"
+            className="min-h-[44px] px-3.5 rounded-xl bg-white border border-[#141210]/12 text-xs sm:text-sm font-medium text-[#141210] hover:bg-[#F7F1E4] flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4" />
-            Sve klijentice
+            <ArrowLeft className="w-4 h-4 shrink-0" />
+            <span>Klijentice</span>
           </button>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => setMessagingCustomer(activeCustomer)}
-              className="min-h-[44px] px-4 rounded-xl bg-white border border-[#221F1D]/10 text-sm font-medium text-[#221F1D] hover:bg-[#F3EDE3] flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] px-3.5 rounded-xl bg-white border border-[#141210]/12 text-xs sm:text-sm font-medium text-[#141210] hover:bg-[#F7F1E4] flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <MessageCircle className="w-4 h-4 text-[#25D366]" />
-              Pošalji poruku
+              <MessageCircle className="w-4 h-4 text-[#25D366] shrink-0" />
+              <span>Poruka</span>
             </button>
             <button
               type="button"
               onClick={() =>
                 onNewAppointmentForCustomer(activeCustomer, suggestedNextDateForActive)
               }
-              className="min-h-[44px] px-4 rounded-xl bg-[#221F1D] text-white text-sm font-medium hover:bg-[#383330] flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] px-3.5 rounded-xl bg-[#141210] border border-[#C59B43]/55 text-[#FAF8F4] text-xs sm:text-sm font-medium hover:bg-[#29241F] flex items-center gap-1.5 whitespace-nowrap min-w-0 cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
-              {suggestedNextDateForActive
-                ? `Zakaži (${formatDateDMY(suggestedNextDateForActive)})`
-                : 'Zakaži termin'}
+              <Plus className="w-4 h-4 text-[#E4C67D] shrink-0" />
+              <span className="truncate">
+                {suggestedNextDateForActive
+                  ? `Zakaži (${formatDateDMY(suggestedNextDateForActive)})`
+                  : 'Zakaži termin'}
+              </span>
             </button>
           </div>
         </div>
 
         {/* Profile Summary Card */}
-        <div className="rounded-3xl bg-white border border-[#221F1D]/8 p-5 sm:p-6 space-y-5">
+        <div
+          className={`rounded-3xl p-5 sm:p-6 space-y-5 ${
+            rewardEligible
+              ? 'bg-gradient-to-br from-[#FFFDF7] to-[#F7F1E4] border-2 border-[#C59B43]'
+              : 'bg-white border border-[#141210]/10'
+          }`}
+        >
           {!editingProfile ? (
             <>
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                 <div>
-                  <p className="text-xs font-medium text-[#B5915B]">Karton klijentice</p>
+                  <p className="text-xs font-medium text-[#7A5A1B]">Karton klijentice</p>
                   <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                    <h1 className="font-display text-3xl font-semibold text-[#221F1D]">
+                    <h1 className="font-display text-3xl font-semibold text-[#141210]">
                       {activeCustomer.firstName} {activeCustomer.lastName}
                     </h1>
                     {isBirthdayToday && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#F9EBEC] text-xs font-semibold text-[#8F3F46]">
-                        <Cake className="w-3.5 h-3.5" />
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#F7F1E4] border border-[#DEC68E] text-xs font-semibold text-[#7A5A1B]">
+                        <Cake className="w-3.5 h-3.5 text-[#B5892F]" />
                         Rođendan danas ({loyaltyCfg.birthdayDiscountPercent}% popusta)
                       </span>
                     )}
                   </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#57514C]">
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#4D463F]">
                     <a
                       href={`tel:${activeCustomer.phone}`}
-                      className="inline-flex items-center gap-1.5 font-medium text-[#221F1D] underline decoration-[#C4797F]"
+                      className="inline-flex items-center gap-1.5 font-medium text-[#141210] underline decoration-[#C59B43] tabular-nums"
                     >
-                      <Phone className="w-4 h-4 text-[#C4797F]" />
+                      <Phone className="w-4 h-4 text-[#B5892F]" />
                       {activeCustomer.phone}
                     </a>
                     <span aria-hidden="true">·</span>
-                    <span>Prva posjeta: {formatDateDMY(activeCustomer.firstVisitDate)}</span>
+                    <span className="tabular-nums">
+                      Prva posjeta: {formatDateDMY(activeCustomer.firstVisitDate)}
+                    </span>
                     {stats.lastVisitDate && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span>Posljednja: {formatDateDMY(stats.lastVisitDate)}</span>
+                        <span className="tabular-nums">
+                          Posljednja: {formatDateDMY(stats.lastVisitDate)}
+                        </span>
                       </>
                     )}
                     {activeCustomer.birthDate && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span>Rođendan: {formatDateDMY(activeCustomer.birthDate)}</span>
+                        <span className="tabular-nums">
+                          Rođendan: {formatDateDMY(activeCustomer.birthDate)}
+                        </span>
                       </>
                     )}
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => startEditCustomer(activeCustomer)}
-                  className="min-h-[42px] px-4 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs font-semibold text-[#221F1D] hover:bg-[#F3EDE3] flex items-center gap-1.5 self-start cursor-pointer"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  Uredi podatke
-                </button>
+                <div className="flex flex-wrap items-center gap-2 self-start">
+                  <button
+                    type="button"
+                    onClick={() => startEditCustomer(activeCustomer)}
+                    className="min-h-[44px] px-4 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs font-semibold text-[#141210] hover:bg-[#F7F1E4] flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Uredi podatke</span>
+                  </button>
+                  {isOwner && (
+                    <button
+                      type="button"
+                      onClick={() => setShowDeleteCustomerModal(true)}
+                      className="min-h-[44px] px-3.5 rounded-xl bg-[#F5F2ED] border border-[#141210]/20 text-xs font-semibold text-[#141210] hover:bg-[#EAE4DC] flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Obriši</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               {(activeCustomer.preferences || activeCustomer.notes) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {activeCustomer.preferences && (
-                    <div className="rounded-2xl bg-[#F9EBEC]/50 border border-[#EBCAD0] p-4">
-                      <p className="text-xs font-semibold text-[#8F3F46]">Posebne želje</p>
-                      <p className="mt-1 text-sm text-[#221F1D]">
+                    <div className="rounded-2xl bg-[#F7F1E4]/70 border border-[#DEC68E] p-4">
+                      <p className="text-xs font-semibold text-[#7A5A1B]">Posebne želje</p>
+                      <p className="mt-1 text-sm text-[#141210]">
                         {activeCustomer.preferences}
                       </p>
                     </div>
                   )}
                   {activeCustomer.notes && (
-                    <div className="rounded-2xl bg-[#FAF7F2] border border-[#221F1D]/8 p-4">
-                      <p className="text-xs font-semibold text-[#6E655F]">
+                    <div className="rounded-2xl bg-[#FAF8F4] border border-[#141210]/10 p-4">
+                      <p className="text-xs font-semibold text-[#6F675E]">
                         Napomene o klijentici
                       </p>
-                      <p className="mt-1 text-sm text-[#221F1D]">{activeCustomer.notes}</p>
+                      <p className="mt-1 text-sm text-[#141210]">{activeCustomer.notes}</p>
                     </div>
                   )}
                 </div>
               )}
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-                <div className="rounded-2xl bg-[#FAF7F2] p-3.5">
-                  <p className="text-xs text-[#6E655F]">Posjete</p>
-                  <p className="mt-1 font-display text-2xl font-semibold text-[#221F1D] tabular-nums">
+                <div className="rounded-2xl bg-[#FAF8F4] border border-[#141210]/8 p-3.5">
+                  <p className="text-xs text-[#6F675E]">Posjete</p>
+                  <p className="mt-1 font-sans text-2xl font-bold tracking-tight text-[#141210] tabular-nums">
                     {stats.visits}
                   </p>
                 </div>
-                <div className="rounded-2xl bg-[#FAF7F2] p-3.5">
-                  <p className="text-xs text-[#6E655F]">Ukupno plaćeno</p>
-                  <p className="mt-1 font-display text-2xl font-semibold text-[#221F1D] tabular-nums">
+                <div className="rounded-2xl bg-[#FAF8F4] border border-[#141210]/8 p-3.5">
+                  <p className="text-xs text-[#6F675E]">Ukupno</p>
+                  <p className="mt-1 font-sans text-2xl font-bold tracking-tight text-[#141210] tabular-nums">
                     {formatBam(stats.totalSpent)}
                   </p>
                 </div>
-                <div className="rounded-2xl bg-[#F9EBEC] p-3.5">
-                  <p className="text-xs text-[#8F3F46]">Formule boja</p>
-                  <p className="mt-1 font-display text-2xl font-semibold text-[#8F3F46] tabular-nums">
+                <div className="rounded-2xl bg-[#141210] border border-[#C59B43]/50 p-3.5">
+                  <p className="text-xs text-[#E4C67D]">Formule boja</p>
+                  <p className="mt-1 font-sans text-2xl font-bold tracking-tight text-[#FAF8F4] tabular-nums">
                     {colorFormulasCount}
                   </p>
                 </div>
-                <div className="rounded-2xl bg-[#F3EDE3] border border-[#B5915B]/25 p-3.5">
+                <div className="rounded-2xl bg-[#F7F1E4] border border-[#DEC68E] p-3.5">
                   <div className="flex items-center justify-between gap-1">
-                    <p className="text-xs text-[#7D5B22]">Lojalnost</p>
-                    <Award className="w-3.5 h-3.5 text-[#B5915B]" />
+                    <p className="text-xs text-[#7A5A1B]">Lojalnost</p>
+                    <Award className="w-3.5 h-3.5 text-[#B5892F]" />
                   </div>
-                  <p className="mt-1 font-display text-2xl font-semibold text-[#221F1D] tabular-nums">
+                  <p className="mt-1 font-sans text-2xl font-bold tracking-tight text-[#141210] tabular-nums">
                     {points} <span className="text-xs font-normal">bod.</span>
                   </p>
                 </div>
@@ -424,19 +459,25 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
 
               {/* Loyalty Status & Owner Adjustment */}
               {loyaltyCfg.enabled && (
-                <div className="rounded-2xl bg-[#FAF7F2] border border-[#221F1D]/8 p-4 space-y-2.5">
+                <div
+                  className={`rounded-2xl p-4 space-y-2.5 ${
+                    rewardEligible
+                      ? 'bg-[#F7F1E4] border-2 border-[#C59B43]'
+                      : 'bg-[#FAF8F4] border border-[#141210]/10'
+                  }`}
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-xs text-[#57514C]">
+                    <div className="text-xs text-[#4D463F]">
                       {rewardEligible ? (
-                        <span className="font-semibold text-[#1F6B3D]">
-                          Pravo na nagradu: {loyaltyCfg.rewardDiscountPercent}% popusta (dostignut
-                          prag od {loyaltyCfg.rewardThresholdPoints} bodova)
+                        <span className="font-bold text-[#7A5A1B]">
+                          Ispunila kvotu lojalnosti ({points}/{loyaltyThreshold} bod.) · Pravo na{' '}
+                          {loyaltyDiscountPct}% popusta! Istaknuto na terminima dok se ne iskoristi.
                         </span>
                       ) : (
                         <span>
-                          Do nagrade ({loyaltyCfg.rewardDiscountPercent}% popusta): još{' '}
-                          <strong className="text-[#221F1D] tabular-nums">
-                            {Math.max(0, loyaltyCfg.rewardThresholdPoints - points)}
+                          Do nagrade ({loyaltyDiscountPct}% popusta): još{' '}
+                          <strong className="text-[#141210] tabular-nums">
+                            {Math.max(0, loyaltyThreshold - points)}
                           </strong>{' '}
                           bodova
                         </span>
@@ -446,7 +487,7 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
                       <button
                         type="button"
                         onClick={() => setShowLoyaltyAdjust((v) => !v)}
-                        className="text-xs font-semibold text-[#C4797F] hover:underline cursor-pointer"
+                        className="text-xs font-semibold text-[#7A5A1B] hover:underline cursor-pointer"
                       >
                         {showLoyaltyAdjust ? 'Zatvori korekciju' : 'Koriguj bodove (vlasnica)'}
                       </button>
@@ -456,25 +497,25 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
                   {showLoyaltyAdjust && isOwner && (
                     <form
                       onSubmit={handleSaveLoyaltyAdjust}
-                      className="pt-2 border-t border-[#221F1D]/8 flex flex-wrap items-center gap-2"
+                      className="pt-2 border-t border-[#141210]/10 flex flex-wrap items-center gap-2"
                     >
                       <input
                         type="number"
                         value={loyaltyDelta}
                         onChange={(e) => setLoyaltyDelta(e.target.value)}
                         placeholder="+10 ili -5"
-                        className="w-24 min-h-[38px] px-2.5 rounded-xl bg-white border border-[#221F1D]/10 text-xs font-bold tabular-nums"
+                        className="w-24 min-h-[40px] px-2.5 rounded-xl bg-white border border-[#141210]/12 text-xs font-bold tabular-nums"
                       />
                       <input
                         type="text"
                         value={loyaltyReason}
                         onChange={(e) => setLoyaltyReason(e.target.value)}
                         placeholder="Razlog korekcije (npr. Iskorištena nagrada)"
-                        className="flex-1 min-w-[180px] min-h-[38px] px-3 rounded-xl bg-white border border-[#221F1D]/10 text-xs"
+                        className="flex-1 min-w-[180px] min-h-[40px] px-3 rounded-xl bg-white border border-[#141210]/12 text-xs"
                       />
                       <button
                         type="submit"
-                        className="min-h-[38px] px-4 rounded-xl bg-[#221F1D] text-white text-xs font-semibold cursor-pointer"
+                        className="min-h-[40px] px-4 rounded-xl bg-[#141210] text-[#FAF8F4] text-xs font-semibold cursor-pointer"
                       >
                         Sačuvaj
                       </button>
@@ -485,9 +526,9 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
                     activeCustomer.loyaltyAdjustments.length > 0 && (
                       <div className="pt-1 space-y-1">
                         {activeCustomer.loyaltyAdjustments.slice(0, 3).map((adj, i) => (
-                          <p key={i} className="text-[11px] text-[#6E655F]">
+                          <p key={i} className="text-[11px] text-[#6F675E]">
                             {formatDateDMY(adj.date)} ·{' '}
-                            <strong className="text-[#221F1D]">
+                            <strong className="text-[#141210]">
                               {adj.delta > 0 ? `+${adj.delta}` : adj.delta} bodova
                             </strong>{' '}
                             — {adj.reason}
@@ -501,61 +542,61 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
           ) : (
             <form onSubmit={handleSaveEdit} className="space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-display text-2xl font-semibold text-[#221F1D]">
+                <h2 className="font-display text-2xl font-semibold text-[#141210]">
                   Izmjena podataka klijentice
                 </h2>
                 <button
                   type="button"
                   onClick={() => setEditingProfile(false)}
-                  className="min-w-[40px] min-h-[40px] rounded-xl bg-[#FAF7F2] flex items-center justify-center cursor-pointer"
+                  className="min-w-[40px] min-h-[40px] rounded-xl bg-[#FAF8F4] flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#6E655F] mb-1">Ime</label>
+                  <label className="block text-xs font-medium text-[#6F675E] mb-1">Ime</label>
                   <input
                     type="text"
                     required
                     value={editFirst}
                     onChange={(e) => setEditFirst(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#6E655F] mb-1">Prezime</label>
+                  <label className="block text-xs font-medium text-[#6F675E] mb-1">Prezime</label>
                   <input
                     type="text"
                     value={editLast}
                     onChange={(e) => setEditLast(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#6E655F] mb-1">Telefon</label>
+                  <label className="block text-xs font-medium text-[#6F675E] mb-1">Telefon</label>
                   <input
                     type="tel"
                     required
                     value={editPhone}
                     onChange={(e) => setEditPhone(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#6E655F] mb-1">
+                  <label className="block text-xs font-medium text-[#6F675E] mb-1">
                     Datum rođenja (opcionalno)
                   </label>
                   <input
                     type="date"
                     value={editBirthDate}
                     onChange={(e) => setEditBirthDate(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm"
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#6E655F] mb-1">
+                <label className="block text-xs font-medium text-[#6F675E] mb-1">
                   Posebne želje (opcionalno)
                 </label>
                 <input
@@ -563,29 +604,29 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
                   value={editPreferences}
                   onChange={(e) => setEditPreferences(e.target.value)}
                   placeholder="npr. Preferira hladne pepeljaste tonove, tiha jutarnja posjeta"
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#6E655F] mb-1">Napomene</label>
+                <label className="block text-xs font-medium text-[#6F675E] mb-1">Napomene</label>
                 <textarea
                   rows={3}
                   value={editNotes}
                   onChange={(e) => setEditNotes(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm"
                 />
               </div>
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setEditingProfile(false)}
-                  className="min-h-[44px] px-4 rounded-xl bg-[#FAF7F2] text-sm font-medium cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#FAF8F4] text-sm font-medium cursor-pointer"
                 >
                   Odustani
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[44px] px-5 rounded-xl bg-[#221F1D] text-white text-sm font-semibold cursor-pointer"
+                  className="min-h-[44px] px-5 rounded-xl bg-[#141210] text-[#FAF8F4] text-sm font-semibold cursor-pointer"
                 >
                   Sačuvaj
                 </button>
@@ -596,63 +637,52 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
 
         {/* Complete Visit History + Color Formulas */}
         <section className="space-y-3">
-          <h2 className="font-display text-2xl font-semibold text-[#221F1D]">
+          <h2 className="font-display text-2xl font-semibold text-[#141210]">
             Istorija posjeta i formule bojenja
           </h2>
 
           {customerHistory.length === 0 ? (
-            <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-6 text-center text-sm text-[#6E655F]">
+            <div className="rounded-2xl bg-white border border-[#141210]/10 p-6 text-center text-sm text-[#6F675E]">
               Još uvijek nema evidentiranih posjeta za ovu klijenticu.
             </div>
           ) : (
             <div className="space-y-3">
               {customerHistory.map((visit) => {
                 const st = STATUS_META[visit.status];
-                const payStatus = getAppointmentPaymentStatus(visit);
-                const payMeta = PAYMENT_STATUS_META[payStatus];
                 const formulas = getVisitFormulas(visit);
                 const finalAmt = getAppointmentFinalAmount(visit);
 
                 return (
                   <div
                     key={visit.id}
-                    className="rounded-2xl bg-white border border-[#221F1D]/8 p-4 sm:p-5 space-y-3"
+                    className="rounded-2xl bg-white border border-[#141210]/10 p-4 sm:p-5 space-y-3"
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#221F1D] tabular-nums">
-                            <Calendar className="w-3.5 h-3.5 text-[#B5915B]" />
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#141210] tabular-nums">
+                            <Calendar className="w-3.5 h-3.5 text-[#B5892F]" />
                             {formatDateDMY(visit.date)} u {visit.startTime}
                           </span>
-                          <span
-                            className={`inline-flex items-center gap-1 text-xs font-semibold ${st.text}`}
-                          >
-                            <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
-                            {st.label}
+                          <span aria-hidden="true" className="text-[#6F675E] text-xs">
+                            ·
                           </span>
-                          {visit.status === 'zavrseno' && (
-                            <span
-                              className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold border ${payMeta.bg} ${payMeta.text} ${payMeta.border}`}
-                            >
-                              {payMeta.label}
-                            </span>
-                          )}
+                          <span className={`text-xs font-semibold ${st.text}`}>{st.label}</span>
                         </div>
-                        <h3 className="mt-1 text-base font-semibold text-[#221F1D]">
+                        <h3 className="mt-1 text-base font-semibold text-[#141210]">
                           {getAppointmentServicesLabel(visit)}
                         </h3>
-                        <p className="text-xs text-[#6E655F]">
+                        <p className="text-xs text-[#6F675E]">
                           Zaposlena: {visit.employeeName}
                         </p>
                       </div>
-                      <span className="text-lg font-bold text-[#221F1D] tabular-nums">
+                      <span className="font-sans text-lg font-bold text-[#141210] tabular-nums">
                         {formatBam(finalAmt)}
                       </span>
                     </div>
 
                     {visit.note && (
-                      <p className="text-xs text-[#57514C] bg-[#FAF7F2] rounded-xl px-3 py-2">
+                      <p className="text-xs text-[#4D463F] bg-[#FAF8F4] rounded-xl px-3 py-2">
                         {visit.note}
                       </p>
                     )}
@@ -660,9 +690,9 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
                     {formulas.map((td, fIdx) => (
                       <div
                         key={fIdx}
-                        className="rounded-2xl bg-[#F9EBEC]/55 border border-[#EBCAD0] p-3.5 space-y-1.5"
+                        className="rounded-2xl bg-[#F7F1E4]/75 border border-[#DEC68E] p-3.5 space-y-1.5"
                       >
-                        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#8F3F46]">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#7A5A1B]">
                           <Palette className="w-3.5 h-3.5" />
                           <span>
                             Formula boje i materijali
@@ -670,60 +700,60 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
                             {td.treatmentType ? ` · ${td.treatmentType}` : ''}
                           </span>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs text-[#221F1D]">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs text-[#141210]">
                           {td.dyeBrand && (
                             <p>
-                              <span className="text-[#6E655F]">Proizvođač: </span>
+                              <span className="text-[#6F675E]">Proizvođač: </span>
                               {td.dyeBrand}
                               {td.productLine ? ` (${td.productLine})` : ''}
                             </p>
                           )}
                           {td.colorCode && (
                             <p>
-                              <span className="text-[#6E655F]">Šifra nijanse: </span>
+                              <span className="text-[#6F675E]">Šifra nijanse: </span>
                               <span className="font-semibold">{td.colorCode}</span>
                             </p>
                           )}
                           {td.colorFormula && (
                             <p className="sm:col-span-2">
-                              <span className="text-[#6E655F]">Formula: </span>
+                              <span className="text-[#6F675E]">Formula: </span>
                               {td.colorFormula}
                             </p>
                           )}
                           {td.mixingRatio && (
                             <p>
-                              <span className="text-[#6E655F]">Omjer: </span>
+                              <span className="text-[#6F675E]">Omjer: </span>
                               {td.mixingRatio}
                             </p>
                           )}
                           {td.developerStrength && (
                             <p>
-                              <span className="text-[#6E655F]">Oksidant: </span>
+                              <span className="text-[#6F675E]">Oksidant: </span>
                               {td.developerStrength}
                             </p>
                           )}
                           {(td.dyeAmountGrams || td.developerAmountGrams) && (
                             <p>
-                              <span className="text-[#6E655F]">Količina: </span>
+                              <span className="text-[#6F675E]">Količina: </span>
                               {td.dyeAmountGrams || '—'} boje ·{' '}
                               {td.developerAmountGrams || '—'} oksidanta
                             </p>
                           )}
                           {td.processingTimeMinutes && (
                             <p>
-                              <span className="text-[#6E655F]">Djelovanje: </span>
+                              <span className="text-[#6F675E]">Djelovanje: </span>
                               {td.processingTimeMinutes}
                             </p>
                           )}
                           {(td.usedMaterials || td.otherProducts) && (
                             <p className="sm:col-span-2">
-                              <span className="text-[#6E655F]">Preparati: </span>
+                              <span className="text-[#6F675E]">Preparati: </span>
                               {td.usedMaterials || td.otherProducts}
                             </p>
                           )}
                           {td.additionalNotes && (
-                            <p className="sm:col-span-2 text-[#57514C]">
-                              <span className="text-[#6E655F]">Napomena: </span>
+                            <p className="sm:col-span-2 text-[#4D463F]">
+                              <span className="text-[#6F675E]">Napomena: </span>
                               {td.additionalNotes}
                             </p>
                           )}
@@ -751,6 +781,24 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
           onClose={() => setMessagingCustomer(null)}
           onNotify={onNotify}
         />
+
+        <PasswordConfirmModal
+          isOpen={showDeleteCustomerModal}
+          title="Trajno obriši klijenticu?"
+          description={`Klijentica ${activeCustomer.firstName} ${activeCustomer.lastName} će biti trajno uklonjena iz baze.`}
+          confirmLabel="Potvrdi i obriši"
+          extraCheckboxLabel={
+            customerHistory.length > 0
+              ? `Obriši i sve njene termine (${customerHistory.length})`
+              : undefined
+          }
+          onClose={() => setShowDeleteCustomerModal(false)}
+          onConfirmed={async ({ extraChecked }) => {
+            await deleteCustomer(activeCustomer.id, extraChecked);
+            onSelectCustomer(null);
+            onNotify('Klijentica je trajno obrisana.');
+          }}
+        />
       </div>
     );
   }
@@ -758,43 +806,72 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
   // CUSTOMER DIRECTORY LIST
   return (
     <div className="space-y-5 pb-24 lg:pb-10">
-      <div className="rounded-3xl bg-white border border-[#221F1D]/8 p-5 space-y-4">
+      <div className="rounded-3xl bg-white border border-[#141210]/10 p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#221F1D]">
+            <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#141210]">
               Baza klijentica
             </h1>
-            <p className="text-sm text-[#6E655F]">
-              {customers.length} evidentiranih klijentica sa istorijom posjeta, formulama i bodovima
+            <p className="text-sm text-[#6F675E]">
+              {customers.length} evidentiranih klijentica sa istorijom posjeta i formulama
             </p>
           </div>
           <button
             type="button"
             onClick={() => setShowNewModal(true)}
-            className="min-h-[44px] px-4 rounded-xl bg-[#221F1D] text-white text-sm font-medium hover:bg-[#383330] flex items-center gap-2 self-start sm:self-center cursor-pointer"
+            className="min-h-[44px] px-4 rounded-xl bg-[#141210] border border-[#C59B43]/55 text-[#FAF8F4] text-sm font-medium hover:bg-[#29241F] flex items-center gap-2 self-start sm:self-center whitespace-nowrap cursor-pointer"
           >
-            <UserPlus className="w-4 h-4" />
-            Nova klijentica
+            <UserPlus className="w-4 h-4 text-[#E4C67D] shrink-0" />
+            <span>Nova klijentica</span>
           </button>
         </div>
 
-        <div className="relative">
-          <Search className="w-4 h-4 text-[#6E655F] absolute left-4 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Pretraži po imenu, prezimenu, telefonu ili želji..."
-            className="w-full min-h-[46px] pl-11 pr-4 rounded-2xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm text-[#221F1D] placeholder:text-[#6E655F] focus:outline-none focus:border-[#C4797F]"
-          />
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-[#6F675E] absolute left-4 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Pretraži po imenu, prezimenu, telefonu ili želji..."
+              className="w-full min-h-[46px] pl-11 pr-4 rounded-2xl bg-[#FAF8F4] border border-[#141210]/12 text-sm text-[#141210] placeholder:text-[#6F675E] focus:outline-none focus:border-[#C59B43]"
+            />
+          </div>
+
+          <div className="inline-flex items-center p-1 bg-[#FAF8F4] rounded-xl border border-[#141210]/10 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => setDirectoryFilter('sve')}
+              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                directoryFilter === 'sve'
+                  ? 'bg-[#141210] text-[#E4C67D]'
+                  : 'text-[#6F675E] hover:text-[#141210]'
+              }`}
+            >
+              Sve ({customers.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setDirectoryFilter('stalne')}
+              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                directoryFilter === 'stalne'
+                  ? 'bg-[#141210] text-[#E4C67D]'
+                  : 'text-[#6F675E] hover:text-[#141210]'
+              }`}
+            >
+              Stalne (3+)
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Customer Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {filteredCustomers.length === 0 ? (
-          <div className="md:col-span-2 rounded-2xl bg-white border border-[#221F1D]/8 p-8 text-center text-sm text-[#6E655F]">
-            Nema pronađenih klijentica za upit &ldquo;{search}&rdquo;.
+          <div className="md:col-span-2 rounded-2xl bg-white border border-[#141210]/10 p-8 text-center text-sm text-[#6F675E]">
+            {search
+              ? `Nema pronađenih klijentica za upit "${search}".`
+              : 'Nema klijentica u ovoj kategoriji.'}
           </div>
         ) : (
           filteredCustomers.map((c) => {
@@ -804,27 +881,41 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
               lastVisitDate: null,
             };
             const pts = c.loyaltyPoints || 0;
+            const hasLoyaltyQuota = loyaltyCfg.enabled && pts >= loyaltyThreshold;
             return (
-              <button
+              <div
                 key={c.id}
-                type="button"
-                onClick={() => onSelectCustomer(c.id)}
-                className="w-full text-left rounded-2xl bg-white border border-[#221F1D]/8 p-4 hover:border-[#C4797F]/60 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                className={`rounded-2xl p-4 transition-colors flex items-center justify-between gap-2.5 ${
+                  hasLoyaltyQuota
+                    ? 'bg-gradient-to-br from-[#FFFDF7] to-[#F7F1E4] border-2 border-[#C59B43] hover:border-[#9A7222]'
+                    : 'bg-white border border-[#141210]/10 hover:border-[#C59B43]'
+                }`}
               >
-                <div className="min-w-0 space-y-1">
+                <button
+                  type="button"
+                  onClick={() => onSelectCustomer(c.id)}
+                  className="min-w-0 flex-1 text-left space-y-1 cursor-pointer"
+                >
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-base font-semibold text-[#221F1D] truncate">
+                    <h2 className="text-base font-semibold text-[#141210] truncate">
                       {c.firstName} {c.lastName}
                     </h2>
                     {loyaltyCfg.enabled && pts > 0 && (
-                      <span className="text-[11px] font-semibold text-[#7D5B22] bg-[#F3EDE3] px-2 py-0.5 rounded-md tabular-nums">
-                        {pts} bod.
+                      <span
+                        className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md tabular-nums ${
+                          hasLoyaltyQuota
+                            ? 'text-[#7A5A1B] bg-[#EFE4CC] border border-[#C59B43]/60 font-bold'
+                            : 'text-[#7A5A1B] bg-[#F7F1E4]'
+                        }`}
+                      >
+                        {hasLoyaltyQuota && <Award className="w-3 h-3 shrink-0" />}
+                        {pts} bod.{hasLoyaltyQuota ? ` · -${loyaltyDiscountPct}%` : ''}
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-[#6E655F]">{c.phone}</p>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#57514C] pt-0.5">
-                    <span>
+                  <p className="text-xs text-[#6F675E] tabular-nums">{c.phone}</p>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#4D463F] pt-0.5">
+                    <span className="tabular-nums">
                       {st.lastVisitDate
                         ? `Posljednja ${formatDateDMY(st.lastVisitDate)}`
                         : `Od ${formatDateDMY(c.firstVisitDate)}`}
@@ -832,13 +923,30 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
                     <span aria-hidden="true">·</span>
                     <span className="tabular-nums">{st.visits} posjeta</span>
                     <span aria-hidden="true">·</span>
-                    <span className="font-semibold text-[#221F1D] tabular-nums">
+                    <span className="font-sans font-bold text-[#141210] tabular-nums">
                       {formatBam(st.totalSpent)}
                     </span>
                   </div>
+                </button>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <a
+                    href={`tel:${c.phone}`}
+                    aria-label={`Pozovi ${c.firstName}`}
+                    className="min-w-[44px] min-h-[44px] rounded-xl bg-[#FAF8F4] border border-[#141210]/10 text-[#B5892F] hover:bg-[#F7F1E4] flex items-center justify-center"
+                  >
+                    <Phone className="w-4 h-4" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => onSelectCustomer(c.id)}
+                    aria-label={`Otvori karton ${c.firstName}`}
+                    className="min-w-[44px] min-h-[44px] rounded-xl bg-[#FAF8F4] border border-[#141210]/10 text-[#6F675E] hover:text-[#141210] flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
                 </div>
-                <ChevronRight className="w-5 h-5 text-[#6E655F] shrink-0" />
-              </button>
+              </div>
             );
           })
         )}
@@ -846,16 +954,16 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
 
       {/* New Customer Modal */}
       {showNewModal && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#221F1D]/45 backdrop-blur-xs p-0 sm:p-4">
-          <div className="w-full sm:max-w-md bg-[#FAF7F2] rounded-t-3xl sm:rounded-3xl p-5 border border-[#221F1D]/10 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141210]/50 backdrop-blur-xs p-0 sm:p-4">
+          <div className="w-full sm:max-w-md bg-[#FAF8F4] rounded-t-3xl sm:rounded-3xl p-5 border border-[#C59B43]/30 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-2xl font-semibold text-[#221F1D]">
+              <h2 className="font-display text-2xl font-semibold text-[#141210]">
                 Nova klijentica
               </h2>
               <button
                 type="button"
                 onClick={() => setShowNewModal(false)}
-                className="min-w-[40px] min-h-[40px] rounded-xl bg-white flex items-center justify-center cursor-pointer"
+                className="min-w-[40px] min-h-[40px] rounded-xl bg-white border border-[#141210]/10 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -863,61 +971,61 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
             <form onSubmit={handleCreateCustomer} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#6E655F] mb-1">Ime</label>
+                  <label className="block text-xs font-medium text-[#6F675E] mb-1">Ime</label>
                   <input
                     type="text"
                     required
                     value={newFirst}
                     onChange={(e) => setNewFirst(e.target.value)}
                     placeholder="npr. Jelena"
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-white border border-[#221F1D]/10 text-sm"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-white border border-[#141210]/12 text-sm focus:outline-none focus:border-[#C59B43]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#6E655F] mb-1">Prezime</label>
+                  <label className="block text-xs font-medium text-[#6F675E] mb-1">Prezime</label>
                   <input
                     type="text"
                     value={newLast}
                     onChange={(e) => setNewLast(e.target.value)}
                     placeholder="npr. Ilić"
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-white border border-[#221F1D]/10 text-sm"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-white border border-[#141210]/12 text-sm focus:outline-none focus:border-[#C59B43]"
                   />
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#6E655F] mb-1">Telefon</label>
+                  <label className="block text-xs font-medium text-[#6F675E] mb-1">Telefon</label>
                   <input
                     type="tel"
                     required
                     value={newPhone}
                     onChange={(e) => setNewPhone(e.target.value)}
                     placeholder="npr. 065 222 333"
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-white border border-[#221F1D]/10 text-sm"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-white border border-[#141210]/12 text-sm focus:outline-none focus:border-[#C59B43]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#6E655F] mb-1">
+                  <label className="block text-xs font-medium text-[#6F675E] mb-1">
                     Datum rođenja (opc.)
                   </label>
                   <input
                     type="date"
                     value={newBirthDate}
                     onChange={(e) => setNewBirthDate(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-white border border-[#221F1D]/10 text-sm"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-white border border-[#141210]/12 text-sm focus:outline-none focus:border-[#C59B43]"
                   />
                 </div>
               </div>
               {duplicateByNewPhone && (
-                <div className="rounded-xl bg-[#FDF1E4] border border-[#F4D8B8] p-3 text-xs text-[#9C5314]">
+                <div className="rounded-xl bg-[#F7F1E4] border border-[#DEC68E] p-3 text-xs text-[#7A5A1B]">
                   Klijentica sa ovim brojem već postoji:{' '}
-                  <strong>
+                  <strong className="text-[#141210]">
                     {duplicateByNewPhone.firstName} {duplicateByNewPhone.lastName}
                   </strong>
                 </div>
               )}
               <div>
-                <label className="block text-xs font-medium text-[#6E655F] mb-1">
+                <label className="block text-xs font-medium text-[#6F675E] mb-1">
                   Posebne želje (opcionalno)
                 </label>
                 <input
@@ -925,11 +1033,11 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
                   value={newPreferences}
                   onChange={(e) => setNewPreferences(e.target.value)}
                   placeholder="npr. Bez amonijaka, preferira talase"
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-white border border-[#221F1D]/10 text-sm"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-white border border-[#141210]/12 text-sm focus:outline-none focus:border-[#C59B43]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#6E655F] mb-1">
+                <label className="block text-xs font-medium text-[#6F675E] mb-1">
                   Napomena (opcionalno)
                 </label>
                 <textarea
@@ -937,12 +1045,12 @@ export const CustomersScreen: React.FC<CustomersScreenProps> = ({
                   value={newNotes}
                   onChange={(e) => setNewNotes(e.target.value)}
                   placeholder="Tip kose, alergije..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#221F1D]/10 text-sm"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#141210]/12 text-sm focus:outline-none focus:border-[#C59B43]"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full min-h-[48px] rounded-xl bg-[#221F1D] text-white text-sm font-semibold cursor-pointer"
+                className="w-full min-h-[48px] rounded-xl bg-[#141210] border border-[#C59B43]/55 text-[#FAF8F4] text-sm font-semibold hover:bg-[#29241F] cursor-pointer"
               >
                 Sačuvaj klijenticu
               </button>

@@ -31,20 +31,22 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSignIn }) => {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#221F1D] flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-md rounded-3xl bg-white border border-[#221F1D]/8 shadow-sm p-6 sm:p-8 space-y-6">
+    <div className="min-h-screen bg-[#FAF8F4] text-[#141210] flex items-center justify-center p-4 sm:p-6">
+      <div className="w-full max-w-md rounded-3xl bg-white border border-[#C59B43]/30 shadow-[0_12px_36px_rgba(20,18,16,0.06)] p-6 sm:p-8 space-y-6">
         <div className="flex flex-col items-center text-center space-y-3">
           <img
             src="/src/assets/images/dhair_refined_logo_1796822240493.jpg"
             alt="D'Hair Studio"
             referrerPolicy="no-referrer"
-            className="w-20 h-16 rounded-2xl object-contain bg-[#FAF7F2] border border-[#B5915B]/25 p-1"
+            className="w-20 h-16 rounded-2xl object-contain bg-[#FAF8F4] border border-[#C59B43]/40 p-1"
           />
           <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#221F1D]">
+            <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#141210]">
               D&apos;Hair Studio
             </h1>
-            <p className="text-xs text-[#6E655F] mt-1">Salon Manager · Banja Luka</p>
+            <p className="text-xs text-[#7A5A1B] font-medium mt-1">
+              Salon Manager · Banja Luka
+            </p>
           </div>
         </div>
 
@@ -52,7 +54,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSignIn }) => {
           <div className="space-y-1.5">
             <label
               htmlFor="login-username"
-              className="block text-xs font-semibold text-[#57514C]"
+              className="block text-xs font-semibold text-[#4D463F]"
             >
               Korisničko ime
             </label>
@@ -70,14 +72,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSignIn }) => {
               }}
               disabled={submitting}
               placeholder="Unesite korisničko ime"
-              className="w-full min-h-[48px] px-4 rounded-2xl bg-[#FAF7F2] border border-[#221F1D]/12 text-sm text-[#221F1D] focus:outline-none focus:border-[#C4797F]"
+              className="w-full min-h-[48px] px-4 rounded-2xl bg-[#FAF8F4] border border-[#141210]/15 text-sm text-[#141210] focus:outline-none focus:border-[#C59B43]"
             />
           </div>
 
           <div className="space-y-1.5">
             <label
               htmlFor="login-password"
-              className="block text-xs font-semibold text-[#57514C]"
+              className="block text-xs font-semibold text-[#4D463F]"
             >
               Lozinka
             </label>
@@ -92,12 +94,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSignIn }) => {
               }}
               disabled={submitting}
               placeholder="Unesite lozinku"
-              className="w-full min-h-[48px] px-4 rounded-2xl bg-[#FAF7F2] border border-[#221F1D]/12 text-sm text-[#221F1D] focus:outline-none focus:border-[#C4797F]"
+              className="w-full min-h-[48px] px-4 rounded-2xl bg-[#FAF8F4] border border-[#141210]/15 text-sm text-[#141210] focus:outline-none focus:border-[#C59B43]"
             />
           </div>
 
           {error && (
-            <div className="rounded-2xl bg-[#FBEAEA] border border-[#F2CACA] px-4 py-3 text-xs font-medium text-[#9E2F2F]">
+            <div className="rounded-2xl bg-[#F5F2ED] border border-[#141210]/20 px-4 py-3 text-xs font-semibold text-[#141210]">
               {error}
             </div>
           )}
@@ -105,7 +107,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSignIn }) => {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full min-h-[48px] px-4 rounded-2xl bg-[#C4797F] text-white text-sm font-semibold hover:bg-[#b56a70] disabled:opacity-60 transition-colors cursor-pointer"
+            className="w-full min-h-[48px] px-4 rounded-2xl bg-[#141210] border border-[#C59B43]/50 text-[#FAF8F4] text-sm font-semibold hover:bg-[#29241F] disabled:opacity-60 transition-colors cursor-pointer"
           >
             {submitting ? 'Prijavljivanje...' : 'Prijavi se'}
           </button>

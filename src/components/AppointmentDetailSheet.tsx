@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  CheckCircle2,
+  Award,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -10,7 +10,6 @@ import {
   MessageCircle,
   Palette,
   Phone,
-  Play,
   Plus,
   Repeat,
   RotateCcw,
@@ -20,24 +19,20 @@ import {
   X,
 } from 'lucide-react';
 import { useSalon } from '../context/SalonContext';
+import { DEFAULT_LOYALTY_SETTINGS } from '../data/seedData';
 import {
   Appointment,
   AppointmentStatus,
-  PAYMENT_METHOD_LABELS,
-  PAYMENT_STATUS_META,
-  PaymentMethod,
   STATUS_META,
   TreatmentDetails,
 } from '../types/salon';
+import { PasswordConfirmModal } from './PasswordConfirmModal';
 import {
   addDaysISO,
   formatBam,
   formatDateDMY,
   formatDuration,
-  getAppointmentDebtAmount,
   getAppointmentFinalAmount,
-  getAppointmentPaidAmount,
-  getAppointmentPaymentStatus,
   getAppointmentServicesLabel,
   getCurrentTimeHHMM,
   minutesToTime,
@@ -74,7 +69,6 @@ const EMPTY_TREATMENT: TreatmentDetails = {
 const ALL_STATUSES: AppointmentStatus[] = [
   'zakazano',
   'potvrdjeno',
-  'u_toku',
   'zavrseno',
   'otkazano',
   'nije_dosao',
@@ -92,31 +86,31 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
 }) => {
   const {
     appointments,
+    customers,
+    settings,
     currentUser,
     updateAppointmentStatus,
     updateAppointment,
     startTreatment,
-    recordFollowUpPayment,
     deleteAppointment,
+    redeemCustomerLoyaltyReward,
     openReminderModalFor,
   } = useSalon();
 
   const isOwner = currentUser.role === 'owner';
+  const loyaltyCfg = settings.loyaltySettings || DEFAULT_LOYALTY_SETTINGS;
+  const loyaltyThreshold = Math.max(1, loyaltyCfg.rewardThresholdPoints || 100);
+  const loyaltyDiscountPct = Math.max(0, loyaltyCfg.rewardDiscountPercent || 15);
 
   const [showTreatment, setShowTreatment] = useState(false);
   const [finalPrice, setFinalPrice] = useState<string>('0');
   const [formulas, setFormulas] = useState<TreatmentDetails[]>([{ ...EMPTY_TREATMENT }]);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [showPasswordDeleteModal, setShowPasswordDeleteModal] = useState(false);
+  const [redeemingReward, setRedeemingReward] = useState(false);
 
   // Cancellation reason prompt
   const [showCancelPrompt, setShowCancelPrompt] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
-
-  // Follow-up payment form
-  const [showFollowUpPay, setShowFollowUpPay] = useState(false);
-  const [payAmount, setPayAmount] = useState('');
-  const [payMethod, setPayMethod] = useState<PaymentMethod>('gotovina');
-  const [payNote, setPayNote] = useState('');
 
   // Live timer tick for treatments in progress
   const [nowTick, setNowTick] = useState(() => Date.now());
@@ -136,21 +130,21 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
         ? [{ ...EMPTY_TREATMENT, ...appointment.treatmentDetails }]
         : [{ ...EMPTY_TREATMENT }];
     setFormulas(initialFormulas);
-    setConfirmDelete(false);
+    setShowPasswordDeleteModal(false);
     setShowCancelPrompt(false);
     setCancelReason(appointment.cancellationReason || '');
-    setShowFollowUpPay(false);
-
-    const debt = getAppointmentDebtAmount(appointment);
-    setPayAmount(debt > 0 ? String(debt) : '');
-    setPayMethod(appointment.paymentMethod || 'gotovina');
-    setPayNote('');
 
     const hasDetails = initialFormulas.some((f) =>
       Object.values(f).some((v) => typeof v === 'string' && v.trim().length > 0)
     );
     setShowTreatment(hasDetails);
   }, [appointment]);
+
+  const appointmentCustomer = useMemo(
+    () =>
+      appointment ? customers.find((c) => c.id === appointment.customerId) || null : null,
+    [customers, appointment]
+  );
 
   const previousFormulaVisit = useMemo(() => {
     if (!appointment) return null;
@@ -175,11 +169,7 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
   if (!appointment) return null;
 
   const statusMeta = STATUS_META[appointment.status];
-  const payStatus = getAppointmentPaymentStatus(appointment);
-  const payMeta = PAYMENT_STATUS_META[payStatus];
   const finalAmount = getAppointmentFinalAmount(appointment);
-  const paidAmount = getAppointmentPaidAmount(appointment);
-  const debtAmount = getAppointmentDebtAmount(appointment);
   const plannedEnd = minutesToTime(
     timeToMinutes(appointment.startTime) + appointment.durationMinutes
   );
@@ -201,10 +191,6 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
   const handleStatusChange = async (newStatus: AppointmentStatus) => {
     if (newStatus === 'otkazano') {
       setShowCancelPrompt(true);
-      return;
-    }
-    if (newStatus === 'zavrseno') {
-      onCompleteAndCheckout(appointment);
       return;
     }
     if (newStatus === 'u_toku') {
@@ -284,6 +270,7 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
     try {
       await updateAppointment(appointment.id, {
         priceBam: Number.isFinite(parsedPrice) ? parsedPrice : appointment.priceBam,
+        finalAmountBam: Number.isFinite(parsedPrice) ? parsedPrice : appointment.priceBam,
         treatmentFormulas: cleanFormulas.length > 0 ? cleanFormulas : undefined,
       });
       onNotify('Cijena i detalji tretmana su sačuvani.');
@@ -293,26 +280,23 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
     }
   };
 
-  const handleSaveFollowUpPayment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const amt = Number(payAmount);
-    if (!Number.isFinite(amt) || amt <= 0) return;
+  const handleRedeemLoyaltyReward = async () => {
+    if (redeemingReward) return;
+    setRedeemingReward(true);
     try {
-      await recordFollowUpPayment(appointment.id, amt, payMethod, payNote);
-      setShowFollowUpPay(false);
-      onNotify(`Uplata od ${formatBam(amt)} je uspješno evidentirana.`);
-    } catch {
-      onNotify('Greška pri evidentiranju uplate.');
-    }
-  };
-
-  const handleDelete = async () => {
-    try {
-      await deleteAppointment(appointment.id);
-      onNotify('Termin je obrisan.');
-      onClose();
-    } catch {
-      onNotify('Brisanje nije uspjelo (samo vlasnica može brisati termine).');
+      const res = await redeemCustomerLoyaltyReward(appointment.id);
+      setFinalPrice(String(Math.max(0, appointment.priceBam - res.discountBam)));
+      onNotify(
+        `Popust lojalnosti (-${res.discountPercent}%, ušteda ${formatBam(
+          res.discountBam
+        )}) je iskorišten! Preostalo bodova: ${res.remainingPoints}.`
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Primjena popusta lojalnosti nije uspjela.'
+      );
+    } finally {
+      setRedeemingReward(false);
     }
   };
 
@@ -327,10 +311,10 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#221F1D]/45 backdrop-blur-xs p-0 sm:p-4">
-      <div className="w-full sm:max-w-xl max-h-[92vh] bg-[#FAF7F2] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-[#221F1D]/10 flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141210]/50 backdrop-blur-xs p-0 sm:p-4">
+      <div className="w-full sm:max-w-xl max-h-[92vh] bg-[#FAF8F4] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-[#C59B43]/30 flex flex-col overflow-hidden">
         {/* Top Bar */}
-        <div className="px-5 py-4 bg-white border-b border-[#221F1D]/8 flex items-center justify-between shrink-0">
+        <div className="px-5 py-4 bg-white border-b border-[#C59B43]/20 flex items-center justify-between shrink-0">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span
@@ -339,17 +323,17 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                 <span className={`w-2 h-2 rounded-full ${statusMeta.dot}`} />
                 {statusMeta.label}
               </span>
-              <span className="text-xs text-[#6E655F]">·</span>
-              <span className="text-xs text-[#6E655F] tabular-nums">
+              <span className="text-xs text-[#6F675E]">·</span>
+              <span className="text-xs text-[#6F675E] tabular-nums">
                 {formatDateDMY(appointment.date)} · {appointment.startTime}–{plannedEnd}
               </span>
               {elapsedMinutes !== null && (
-                <span className="text-[11px] font-semibold text-[#7D5B22] bg-[#F7F1E4] px-2 py-0.5 rounded-md tabular-nums">
+                <span className="text-[11px] font-semibold text-[#7A5A1B] bg-[#F7F1E4] px-2 py-0.5 rounded-md tabular-nums">
                   U toku {elapsedMinutes} min
                 </span>
               )}
             </div>
-            <h2 className="font-display text-2xl font-semibold text-[#221F1D] truncate mt-0.5">
+            <h2 className="font-display text-2xl font-semibold text-[#141210] truncate mt-0.5">
               {appointment.customerName}
             </h2>
           </div>
@@ -358,7 +342,7 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Zatvori"
-            className="min-w-[44px] min-h-[44px] rounded-xl bg-[#FAF7F2] flex items-center justify-center text-[#221F1D] hover:bg-[#F3EDE3] cursor-pointer"
+            className="min-w-[44px] min-h-[44px] rounded-xl bg-[#FAF8F4] border border-[#141210]/10 flex items-center justify-center text-[#141210] hover:bg-[#F7F1E4] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -367,29 +351,29 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {/* Core Appointment Summary + Live Actions */}
-          <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-4 space-y-3">
+          <div className="rounded-2xl bg-white border border-[#141210]/10 p-4 space-y-3">
             <div className="grid grid-cols-2 gap-3 text-sm">
-              <div className="flex items-center gap-2 text-[#57514C]">
-                <Scissors className="w-4 h-4 text-[#B5915B] shrink-0" />
-                <span className="font-medium text-[#221F1D]">
+              <div className="flex items-center gap-2 text-[#4D463F]">
+                <Scissors className="w-4 h-4 text-[#B5892F] shrink-0" />
+                <span className="font-medium text-[#141210]">
                   {getAppointmentServicesLabel(appointment)}
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-[#57514C]">
-                <Clock className="w-4 h-4 text-[#6E655F] shrink-0" />
+              <div className="flex items-center gap-2 text-[#4D463F]">
+                <Clock className="w-4 h-4 text-[#6F675E] shrink-0" />
                 <span className="tabular-nums">
                   {formatDuration(appointment.durationMinutes)}
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-[#57514C]">
-                <User className="w-4 h-4 text-[#6E655F] shrink-0" />
+              <div className="flex items-center gap-2 text-[#4D463F]">
+                <User className="w-4 h-4 text-[#6F675E] shrink-0" />
                 <span>{appointment.employeeName}</span>
               </div>
-              <div className="flex items-center gap-2 text-[#57514C]">
-                <Phone className="w-4 h-4 text-[#6E655F] shrink-0" />
+              <div className="flex items-center gap-2 text-[#4D463F]">
+                <Phone className="w-4 h-4 text-[#6F675E] shrink-0" />
                 <a
                   href={`tel:${appointment.customerPhone}`}
-                  className="underline decoration-[#C4797F]"
+                  className="underline decoration-[#C59B43]"
                 >
                   {appointment.customerPhone}
                 </a>
@@ -397,66 +381,45 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
             </div>
 
             {appointment.note && (
-              <div className="pt-2 border-t border-[#221F1D]/8 text-xs text-[#57514C]">
-                <span className="font-semibold text-[#221F1D]">Napomena: </span>
+              <div className="pt-2 border-t border-[#141210]/10 text-xs text-[#4D463F]">
+                <span className="font-semibold text-[#141210]">Napomena: </span>
                 {appointment.note}
               </div>
             )}
 
             {appointment.cancellationReason && appointment.status === 'otkazano' && (
-              <div className="pt-2 border-t border-[#221F1D]/8 text-xs text-[#9E2F2F]">
+              <div className="pt-2 border-t border-[#141210]/10 text-xs text-[#141210] bg-[#F5F2ED] px-3 py-2 rounded-xl">
                 <span className="font-semibold">Razlog otkazivanja: </span>
                 {appointment.cancellationReason}
               </div>
             )}
 
-            {/* Primary Live Workflow Buttons */}
-            {appointment.status !== 'otkazano' &&
-              appointment.status !== 'nije_dosao' && (
-                <div className="pt-2 border-t border-[#221F1D]/8 flex flex-wrap gap-2">
-                  {(appointment.status === 'zakazano' ||
-                    appointment.status === 'potvrdjeno') && (
-                    <button
-                      type="button"
-                      onClick={() => void handleStatusChange('u_toku')}
-                      className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#F3EDE3] border border-[#B5915B]/35 text-xs font-semibold text-[#7D5B22] hover:bg-[#EAE1D3] flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Play className="w-4 h-4" />
-                      Započni tretman
-                    </button>
-                  )}
-                  {appointment.status !== 'zavrseno' && (
-                    <button
-                      type="button"
-                      onClick={() => onCompleteAndCheckout(appointment)}
-                      className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#221F1D] text-white text-xs font-semibold hover:bg-[#383330] flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <CheckCircle2 className="w-4 h-4 text-[#EBCAD0]" />
-                      Završi tretman i naplati
-                    </button>
-                  )}
-                </div>
-              )}
-
             {/* Quick Action Links */}
-            <div className="pt-2 border-t border-[#221F1D]/8 flex flex-wrap gap-2">
+            <div className="pt-2 border-t border-[#141210]/10 grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+              <a
+                href={`tel:${appointment.customerPhone}`}
+                className="min-h-[42px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs font-semibold text-[#141210] hover:bg-[#F7F1E4] flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0"
+              >
+                <Phone className="w-3.5 h-3.5 text-[#B5892F] shrink-0" />
+                <span className="truncate">Pozovi</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => openReminderModalFor(appointment)}
+                className="min-h-[42px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs font-semibold text-[#141210] hover:bg-[#F7F1E4] flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0 cursor-pointer"
+              >
+                <MessageCircle className="w-3.5 h-3.5 text-[#25D366] shrink-0" />
+                <span className="truncate">Poruka</span>
+              </button>
               <button
                 type="button"
                 onClick={() => {
                   onClose();
                   onOpenCustomer(appointment.customerId);
                 }}
-                className="min-h-[38px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs font-semibold text-[#221F1D] hover:bg-[#F3EDE3] cursor-pointer"
+                className="min-h-[42px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs font-semibold text-[#141210] hover:bg-[#F7F1E4] flex items-center justify-center whitespace-nowrap min-w-0 cursor-pointer"
               >
-                Karton klijentice
-              </button>
-              <button
-                type="button"
-                onClick={() => openReminderModalFor(appointment)}
-                className="min-h-[38px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs font-semibold text-[#221F1D] hover:bg-[#F3EDE3] flex items-center gap-1.5 cursor-pointer"
-              >
-                <MessageCircle className="w-3.5 h-3.5 text-[#25D366]" />
-                Pošalji poruku
+                <span className="truncate">Karton klijentice</span>
               </button>
               <button
                 type="button"
@@ -464,10 +427,10 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                   onClose();
                   onEdit(appointment);
                 }}
-                className="min-h-[38px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs font-semibold text-[#221F1D] hover:bg-[#F3EDE3] flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[42px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs font-semibold text-[#141210] hover:bg-[#F7F1E4] flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0 cursor-pointer"
               >
-                <Edit3 className="w-3.5 h-3.5" />
-                Pomjeri / Izmijeni
+                <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Izmijeni</span>
               </button>
               <button
                 type="button"
@@ -475,10 +438,10 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                   onClose();
                   onCopy(appointment);
                 }}
-                className="min-h-[38px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs font-semibold text-[#221F1D] hover:bg-[#F3EDE3] flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[42px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs font-semibold text-[#141210] hover:bg-[#F7F1E4] flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0 cursor-pointer"
               >
-                <Copy className="w-3.5 h-3.5" />
-                Kopiraj termin
+                <Copy className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Kopiraj</span>
               </button>
               <button
                 type="button"
@@ -486,18 +449,18 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                   onClose();
                   onRepeat(appointment, 28);
                 }}
-                className="min-h-[38px] px-3 rounded-xl bg-[#F9EBEC] border border-[#EBCAD0] text-xs font-semibold text-[#8F3F46] hover:bg-[#f4dce0] flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[42px] px-3 rounded-xl bg-[#F7F1E4] border border-[#DEC68E] text-xs font-semibold text-[#7A5A1B] hover:bg-[#EFE4CC] flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0 cursor-pointer"
                 title={`Ponovi za 4 sedmice (${formatDateDMY(addDaysISO(appointment.date, 28))})`}
               >
-                <Repeat className="w-3.5 h-3.5" />
-                Ponovi (+4 sed.)
+                <Repeat className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Ponovi (+4 sed.)</span>
               </button>
             </div>
 
             {appointment.reminderLog && (
-              <p className="text-[11px] text-[#6E655F]">
+              <p className="text-[11px] text-[#6F675E]">
                 Podsjetnik:{' '}
-                <strong className="text-[#221F1D]">
+                <strong className="text-[#141210]">
                   {appointment.reminderLog.statusLabel}
                 </strong>
                 {appointment.reminderLog.selectedChannel &&
@@ -508,107 +471,97 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
             )}
           </div>
 
-          {/* Payment & Debt Overview */}
-          <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-4 space-y-3">
+          {/* Golden Loyalty Quota Banner */}
+          {(() => {
+            const pts = appointmentCustomer?.loyaltyPoints || 0;
+            const discountApplied = Boolean(
+              appointment.discountBam &&
+                appointment.discountBam > 0 &&
+                appointment.note?.includes('Popust lojalnosti')
+            );
+            const isReady =
+              loyaltyCfg.enabled && pts >= loyaltyThreshold && !discountApplied;
+            if (!isReady && !discountApplied) return null;
+
+            const previewDiscount = Math.min(
+              appointment.priceBam,
+              Math.round((appointment.priceBam * loyaltyDiscountPct) / 100)
+            );
+
+            return (
+              <div className="rounded-2xl bg-gradient-to-br from-[#FFFDF7] to-[#F7F1E4] border-2 border-[#C59B43] p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <Award className="w-5 h-5 text-[#B5892F] shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#141210]">
+                        {discountApplied
+                          ? `Popust lojalnosti primijenjen (-${formatBam(
+                              appointment.discountBam || 0
+                            )})`
+                          : `Ispunila kvotu lojalnosti (${pts}/${loyaltyThreshold} bod.)`}
+                      </p>
+                      <p className="text-xs text-[#7A5A1B] mt-0.5">
+                        {discountApplied
+                          ? 'Popust je uračunat u konačnu cijenu ovog termina.'
+                          : `Pravo na ${loyaltyDiscountPct}% popusta (${formatBam(
+                              previewDiscount
+                            )}). Ako ne iskoristite sada, ostaće aktivno za sljedeći termin.`}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                {isReady && (
+                  <button
+                    type="button"
+                    disabled={redeemingReward}
+                    onClick={() => void handleRedeemLoyaltyReward()}
+                    className="w-full min-h-[42px] px-4 rounded-xl bg-[#B5892F] text-white text-xs sm:text-sm font-semibold hover:bg-[#9A7222] disabled:opacity-60 cursor-pointer"
+                  >
+                    {redeemingReward
+                      ? 'Primjena popusta...'
+                      : `Iskoristi popust sada (-${loyaltyDiscountPct}%)`}
+                  </button>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* Clean Service Price Overview (Always Paid) */}
+          <div className="rounded-2xl bg-white border border-[#141210]/10 p-4">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <CreditCard className="w-4 h-4 text-[#B5915B]" />
-                  <h3 className="text-sm font-semibold text-[#221F1D]">Cijena i naplata</h3>
-                  {appointment.status === 'zavrseno' && (
-                    <span
-                      className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${payMeta.bg} ${payMeta.text} ${payMeta.border}`}
-                    >
-                      {payMeta.label}
-                    </span>
-                  )}
+                  <CreditCard className="w-4 h-4 text-[#B5892F]" />
+                  <h3 className="text-sm font-semibold text-[#141210]">Cijena usluge (KM)</h3>
                 </div>
-                <p className="text-xs text-[#6E655F] mt-0.5 tabular-nums">
-                  Račun: <strong>{formatBam(finalAmount)}</strong>
+                <p className="text-xs text-[#6F675E] mt-0.5 tabular-nums">
+                  Iznos: <strong>{formatBam(finalAmount)}</strong>
                   {appointment.discountBam ? ` (popust ${formatBam(appointment.discountBam)})` : ''}
-                  {appointment.status === 'zavrseno' &&
-                    ` · Plaćeno: ${formatBam(paidAmount)}${
-                      debtAmount > 0 ? ` · Dug: ${formatBam(debtAmount)}` : ''
-                    }`}
                 </p>
               </div>
               <input
-                aria-label="Osnovna cijena u KM"
+                aria-label="Cijena u KM"
                 type="number"
                 min={0}
                 step={1}
                 value={finalPrice}
                 onChange={(e) => setFinalPrice(e.target.value)}
-                className="w-24 min-h-[42px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/15 text-right text-sm font-bold text-[#221F1D] tabular-nums"
+                className="w-24 min-h-[42px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/15 text-right text-sm font-bold text-[#141210] tabular-nums focus:outline-none focus:border-[#C59B43]"
               />
             </div>
-
-            {appointment.status === 'zavrseno' && debtAmount > 0 && (
-              <div className="pt-2 border-t border-[#221F1D]/8 space-y-2">
-                {!showFollowUpPay ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowFollowUpPay(true)}
-                    className="min-h-[40px] px-4 rounded-xl bg-[#C4797F] text-white text-xs font-semibold cursor-pointer"
-                  >
-                    Evidentiraj naknadnu uplatu ({formatBam(debtAmount)})
-                  </button>
-                ) : (
-                  <form onSubmit={handleSaveFollowUpPayment} className="space-y-2">
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="number"
-                        min={0.5}
-                        max={debtAmount}
-                        step={0.5}
-                        value={payAmount}
-                        onChange={(e) => setPayAmount(e.target.value)}
-                        placeholder="Iznos (KM)"
-                        className="min-h-[38px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs font-bold tabular-nums"
-                      />
-                      <select
-                        value={payMethod}
-                        onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
-                        className="min-h-[38px] px-2.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs"
-                      >
-                        {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m) => (
-                          <option key={m} value={m}>
-                            {PAYMENT_METHOD_LABELS[m]}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={payNote}
-                        onChange={(e) => setPayNote(e.target.value)}
-                        placeholder="Napomena uplate (opcionalno)"
-                        className="flex-1 min-h-[36px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs"
-                      />
-                      <button
-                        type="submit"
-                        className="min-h-[36px] px-3.5 rounded-xl bg-[#221F1D] text-white text-xs font-semibold cursor-pointer"
-                      >
-                        Naplati
-                      </button>
-                    </div>
-                  </form>
-                )}
-              </div>
-            )}
           </div>
 
           {/* Status & Delay */}
-          <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-4 space-y-3">
+          <div className="rounded-2xl bg-white border border-[#141210]/10 p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[#221F1D]">Status termina</h3>
+              <h3 className="text-sm font-semibold text-[#141210]">Status termina</h3>
               <div className="flex items-center gap-1.5 text-xs">
-                <span className="text-[#6E655F]">Kašnjenje:</span>
+                <span className="text-[#6F675E]">Kašnjenje:</span>
                 <select
                   value={appointment.delayMinutes || 0}
                   onChange={(e) => void handleDelayChange(Number(e.target.value))}
-                  className="px-2 py-1 rounded-lg bg-[#FAF7F2] border border-[#221F1D]/10 text-xs font-medium tabular-nums"
+                  className="px-2 py-1 rounded-lg bg-[#FAF8F4] border border-[#141210]/12 text-xs font-medium tabular-nums"
                 >
                   <option value={0}>Bez kašnjenja</option>
                   <option value={10}>+10 min</option>
@@ -630,8 +583,8 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                     onClick={() => void handleStatusChange(st)}
                     className={`min-h-[42px] px-3 rounded-xl text-xs font-semibold border flex items-center gap-2 transition-all cursor-pointer ${
                       active
-                        ? `${meta.bg} ${meta.border} ${meta.text} ring-1 ring-[#221F1D]/20`
-                        : 'bg-[#FAF7F2] border-[#221F1D]/8 text-[#57514C] hover:bg-[#F3EDE3]'
+                        ? `${meta.bg} ${meta.border} ${meta.text} ring-1 ring-[#C59B43]/50`
+                        : 'bg-[#FAF8F4] border-[#141210]/10 text-[#4D463F] hover:bg-[#F7F1E4]'
                     }`}
                   >
                     <span className={`w-2 h-2 rounded-full shrink-0 ${meta.dot}`} />
@@ -642,8 +595,8 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
             </div>
 
             {showCancelPrompt && (
-              <div className="rounded-xl bg-[#FBEAEA] border border-[#F2CACA] p-3 space-y-2">
-                <p className="text-xs font-semibold text-[#9E2F2F]">
+              <div className="rounded-xl bg-[#F5F2ED] border border-[#141210]/20 p-3 space-y-2">
+                <p className="text-xs font-semibold text-[#141210]">
                   Razlog otkazivanja (opcionalno)
                 </p>
                 <div className="flex flex-wrap gap-1.5">
@@ -653,7 +606,7 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                         key={preset}
                         type="button"
                         onClick={() => setCancelReason(preset)}
-                        className="px-2.5 py-1 rounded-lg bg-white border border-[#F2CACA] text-[11px] text-[#9E2F2F] cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg bg-white border border-[#141210]/15 text-[11px] text-[#141210] hover:bg-[#F7F1E4] cursor-pointer"
                       >
                         {preset}
                       </button>
@@ -665,20 +618,20 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                   value={cancelReason}
                   onChange={(e) => setCancelReason(e.target.value)}
                   placeholder="Upišite razlog..."
-                  className="w-full min-h-[38px] px-3 rounded-xl bg-white border border-[#F2CACA] text-xs"
+                  className="w-full min-h-[38px] px-3 rounded-xl bg-white border border-[#141210]/15 text-xs focus:outline-none focus:border-[#C59B43]"
                 />
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setShowCancelPrompt(false)}
-                    className="min-h-[36px] px-3 rounded-lg bg-white text-xs text-[#6E655F] cursor-pointer"
+                    className="min-h-[36px] px-3 rounded-lg bg-white border border-[#141210]/12 text-xs text-[#4D463F] cursor-pointer"
                   >
                     Odustani
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleConfirmCancellation()}
-                    className="min-h-[36px] px-3.5 rounded-lg bg-[#C24B4B] text-white text-xs font-semibold cursor-pointer"
+                    className="min-h-[36px] px-3.5 rounded-lg bg-[#141210] text-[#FAF8F4] text-xs font-semibold cursor-pointer"
                   >
                     Potvrdi otkazivanje
                   </button>
@@ -688,44 +641,46 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
           </div>
 
           {/* Expandable Treatment Details (Multiple Formulas + Repeat Previous Treatment) */}
-          <div className="rounded-2xl bg-white border border-[#221F1D]/8 overflow-hidden">
+          <div className="rounded-2xl bg-white border border-[#141210]/10 overflow-hidden">
             <button
               type="button"
               onClick={() => setShowTreatment((v) => !v)}
-              className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAF7F2]/60 transition-colors cursor-pointer"
+              className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between text-left hover:bg-[#FAF8F4]/80 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
-                <Palette className="w-4 h-4 text-[#C4797F]" />
+                <Palette className="w-4 h-4 text-[#B5892F]" />
                 <div>
-                  <span className="text-sm font-semibold text-[#221F1D]">
+                  <span className="text-sm font-semibold text-[#141210]">
                     Detalji tretmana ({formulas.length})
                   </span>
-                  <p className="text-xs text-[#6E655F]">
+                  <p className="text-xs text-[#6F675E]">
                     Formule boje, oksidant, gramaža, vrijeme djelovanja i materijali
                   </p>
                 </div>
               </div>
               {showTreatment ? (
-                <ChevronUp className="w-5 h-5 text-[#6E655F]" />
+                <ChevronUp className="w-5 h-5 text-[#6F675E]" />
               ) : (
-                <ChevronDown className="w-5 h-5 text-[#6E655F]" />
+                <ChevronDown className="w-5 h-5 text-[#6F675E]" />
               )}
             </button>
 
             {showTreatment && (
-              <div className="p-4 pt-2 border-t border-[#221F1D]/8 space-y-4">
+              <div className="p-4 pt-2 border-t border-[#141210]/10 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   {previousFormulaVisit ? (
                     <button
                       type="button"
                       onClick={handleRepeatPreviousFormula}
-                      className="min-h-[38px] px-3 rounded-xl bg-[#F3EDE3] border border-[#B5915B]/30 text-xs font-semibold text-[#7D5B22] hover:bg-[#EAE1D3] flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[40px] max-w-full px-3 rounded-xl bg-[#F7F1E4] border border-[#DEC68E] text-xs font-semibold text-[#7A5A1B] hover:bg-[#EFE4CC] flex items-center gap-1.5 min-w-0 cursor-pointer"
                     >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      Ponovi prethodni tretman ({formatDateDMY(previousFormulaVisit.date)})
+                      <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">
+                        Preuzmi prošlu ({formatDateDMY(previousFormulaVisit.date)})
+                      </span>
                     </button>
                   ) : (
-                    <span className="text-xs text-[#6E655F]">
+                    <span className="text-xs text-[#6F675E]">
                       Nema ranijih formula za kopiranje
                     </span>
                   )}
@@ -736,10 +691,10 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                       onClick={() =>
                         setFormulas((prev) => [...prev, { ...EMPTY_TREATMENT }])
                       }
-                      className="min-h-[38px] px-3 rounded-xl bg-[#F9EBEC] border border-[#EBCAD0] text-xs font-semibold text-[#8F3F46] flex items-center gap-1 cursor-pointer"
+                      className="min-h-[40px] px-3 rounded-xl bg-[#141210] border border-[#C59B43]/50 text-xs font-semibold text-[#E4C67D] flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      <Plus className="w-3.5 h-3.5" />
-                      Dodaj još jednu formulu
+                      <Plus className="w-3.5 h-3.5 shrink-0" />
+                      <span>Dodaj formulu</span>
                     </button>
                   )}
                 </div>
@@ -747,10 +702,10 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                 {formulas.map((t, idx) => (
                   <div
                     key={idx}
-                    className="rounded-2xl bg-[#FAF7F2] border border-[#221F1D]/8 p-3.5 space-y-3"
+                    className="rounded-2xl bg-[#FAF8F4] border border-[#141210]/10 p-3.5 space-y-3"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-[#8F3F46]">
+                      <span className="text-xs font-semibold text-[#7A5A1B]">
                         Formula #{idx + 1}
                       </span>
                       {formulas.length > 1 && (
@@ -759,7 +714,7 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                           onClick={() =>
                             setFormulas((prev) => prev.filter((_, i) => i !== idx))
                           }
-                          className="text-xs font-semibold text-[#9E2F2F] hover:underline cursor-pointer"
+                          className="text-xs font-semibold text-[#141210] hover:underline cursor-pointer"
                         >
                           Ukloni
                         </button>
@@ -768,7 +723,7 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div>
-                        <label className="block text-[11px] font-medium text-[#6E655F] mb-1">
+                        <label className="block text-[11px] font-medium text-[#6F675E] mb-1">
                           Vrsta tretmana
                         </label>
                         <input
@@ -778,11 +733,11 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                             updateFormulaField(idx, 'treatmentType', e.target.value)
                           }
                           placeholder="npr. Preliv / Izrast / Balayage"
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#221F1D]/10 text-xs sm:text-sm"
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#141210]/12 text-xs sm:text-sm"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-[#6E655F] mb-1">
+                        <label className="block text-[11px] font-medium text-[#6F675E] mb-1">
                           Proizvođač / brend
                         </label>
                         <input
@@ -792,11 +747,11 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                             updateFormulaField(idx, 'dyeBrand', e.target.value)
                           }
                           placeholder="npr. Keune / Alfaparf / L'Oréal"
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#221F1D]/10 text-xs sm:text-sm"
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#141210]/12 text-xs sm:text-sm"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-[#6E655F] mb-1">
+                        <label className="block text-[11px] font-medium text-[#6F675E] mb-1">
                           Linija proizvoda
                         </label>
                         <input
@@ -806,11 +761,11 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                             updateFormulaField(idx, 'productLine', e.target.value)
                           }
                           placeholder="npr. Tinta Color / So Pure"
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#221F1D]/10 text-xs sm:text-sm"
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#141210]/12 text-xs sm:text-sm"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-[#6E655F] mb-1">
+                        <label className="block text-[11px] font-medium text-[#6F675E] mb-1">
                           Šifra nijanse
                         </label>
                         <input
@@ -820,13 +775,13 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                             updateFormulaField(idx, 'colorCode', e.target.value)
                           }
                           placeholder="npr. 8.1 + 9.0"
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#221F1D]/10 text-xs sm:text-sm"
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#141210]/12 text-xs sm:text-sm"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-medium text-[#6E655F] mb-1">
+                      <label className="block text-[11px] font-medium text-[#6F675E] mb-1">
                         Formula boje
                       </label>
                       <input
@@ -836,13 +791,13 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                           updateFormulaField(idx, 'colorFormula', e.target.value)
                         }
                         placeholder="npr. 30g 8.1 + 20g 9.0 + 2g korektor"
-                        className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#221F1D]/10 text-xs sm:text-sm"
+                        className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#141210]/12 text-xs sm:text-sm"
                       />
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                       <div>
-                        <label className="block text-[11px] font-medium text-[#6E655F] mb-1">
+                        <label className="block text-[11px] font-medium text-[#6F675E] mb-1">
                           Količina farbe (g)
                         </label>
                         <input
@@ -852,11 +807,11 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                             updateFormulaField(idx, 'dyeAmountGrams', e.target.value)
                           }
                           placeholder="50 g"
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#221F1D]/10 text-xs sm:text-sm"
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#141210]/12 text-xs sm:text-sm"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-[#6E655F] mb-1">
+                        <label className="block text-[11px] font-medium text-[#6F675E] mb-1">
                           Jačina oksidanta
                         </label>
                         <input
@@ -866,11 +821,11 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                             updateFormulaField(idx, 'developerStrength', e.target.value)
                           }
                           placeholder="6% (20 vol)"
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#221F1D]/10 text-xs sm:text-sm"
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#141210]/12 text-xs sm:text-sm"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-[#6E655F] mb-1">
+                        <label className="block text-[11px] font-medium text-[#6F675E] mb-1">
                           Količina oksidanta
                         </label>
                         <input
@@ -880,11 +835,11 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                             updateFormulaField(idx, 'developerAmountGrams', e.target.value)
                           }
                           placeholder="75 ml"
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#221F1D]/10 text-xs sm:text-sm"
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#141210]/12 text-xs sm:text-sm"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-[#6E655F] mb-1">
+                        <label className="block text-[11px] font-medium text-[#6F675E] mb-1">
                           Omjer miješanja
                         </label>
                         <input
@@ -894,11 +849,11 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                             updateFormulaField(idx, 'mixingRatio', e.target.value)
                           }
                           placeholder="1:1.5"
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#221F1D]/10 text-xs sm:text-sm"
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#141210]/12 text-xs sm:text-sm"
                         />
                       </div>
                       <div className="col-span-2 sm:col-span-2">
-                        <label className="block text-[11px] font-medium text-[#6E655F] mb-1">
+                        <label className="block text-[11px] font-medium text-[#6F675E] mb-1">
                           Vrijeme djelovanja
                         </label>
                         <input
@@ -908,13 +863,13 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                             updateFormulaField(idx, 'processingTimeMinutes', e.target.value)
                           }
                           placeholder="npr. 35 minuta"
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#221F1D]/10 text-xs sm:text-sm"
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#141210]/12 text-xs sm:text-sm"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-medium text-[#6E655F] mb-1">
+                      <label className="block text-[11px] font-medium text-[#6F675E] mb-1">
                         Korišteni preparati i materijali
                       </label>
                       <input
@@ -925,12 +880,12 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                           updateFormulaField(idx, 'otherProducts', e.target.value);
                         }}
                         placeholder="npr. Olaplex No.1, zaštita tjemena, keratin maska"
-                        className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#221F1D]/10 text-xs sm:text-sm"
+                        className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#141210]/12 text-xs sm:text-sm"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-medium text-[#6E655F] mb-1">
+                      <label className="block text-[11px] font-medium text-[#6F675E] mb-1">
                         Napomena tretmana
                       </label>
                       <textarea
@@ -940,7 +895,7 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
                           updateFormulaField(idx, 'additionalNotes', e.target.value)
                         }
                         placeholder="npr. Odličan hladan ton bez žutih odsjaja"
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#221F1D]/10 text-xs sm:text-sm"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#141210]/12 text-xs sm:text-sm"
                       />
                     </div>
                   </div>
@@ -952,33 +907,14 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
           {/* Footer Actions */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pt-1">
             {isOwner ? (
-              !confirmDelete ? (
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(true)}
-                  className="min-h-[44px] px-4 rounded-xl border border-[#F2CACA] text-xs font-semibold text-[#9E2F2F] hover:bg-[#FBEAEA] flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  Obriši termin
-                </button>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void handleDelete()}
-                    className="min-h-[44px] px-4 rounded-xl bg-[#C24B4B] text-white text-xs font-semibold cursor-pointer"
-                  >
-                    Potvrdi brisanje
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(false)}
-                    className="min-h-[44px] px-3 rounded-xl bg-white border border-[#221F1D]/10 text-xs text-[#6E655F] cursor-pointer"
-                  >
-                    Odustani
-                  </button>
-                </div>
-              )
+              <button
+                type="button"
+                onClick={() => setShowPasswordDeleteModal(true)}
+                className="min-h-[44px] px-4 rounded-xl bg-[#F5F2ED] border border-[#141210]/20 text-xs font-semibold text-[#141210] hover:bg-[#EAE4DC] flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+                Trajno obriši termin
+              </button>
             ) : (
               <div />
             )}
@@ -986,13 +922,28 @@ export const AppointmentDetailSheet: React.FC<AppointmentDetailSheetProps> = ({
             <button
               type="button"
               onClick={() => void handleSaveDetails()}
-              className="min-h-[48px] px-6 rounded-xl bg-[#221F1D] text-white text-sm font-semibold hover:bg-[#383330] cursor-pointer"
+              className="min-h-[48px] px-6 rounded-xl bg-[#141210] border border-[#C59B43]/55 text-[#FAF8F4] text-sm font-semibold hover:bg-[#29241F] cursor-pointer"
             >
               Sačuvaj detalje
             </button>
           </div>
         </div>
       </div>
+
+      <PasswordConfirmModal
+        isOpen={showPasswordDeleteModal}
+        title="Trajno brisanje termina"
+        description={`Unesite lozinku da biste trajno obrisali termin za ${appointment.customerName} (${formatDateDMY(
+          appointment.date
+        )} u ${appointment.startTime}).`}
+        confirmLabel="Obriši termin"
+        onClose={() => setShowPasswordDeleteModal(false)}
+        onConfirmed={async () => {
+          await deleteAppointment(appointment.id);
+          onNotify('Termin je trajno obrisan.');
+          onClose();
+        }}
+      />
     </div>
   );
 };

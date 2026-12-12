@@ -19,8 +19,8 @@ export default defineConfig(() => {
           short_name: "D'Hair",
           description:
             "Upravljanje terminima, klijentima, formulama bojenja i radom frizerskog salona D'Hair Studio, Banja Luka.",
-          theme_color: '#FAF7F2',
-          background_color: '#FAF7F2',
+          theme_color: '#FAF8F4',
+          background_color: '#FAF8F4',
           display: 'standalone',
           start_url: '/',
           scope: '/',

@@ -34,16 +34,16 @@ export class ErrorBoundary extends React.Component<
       }
 
       return (
-        <div className="min-h-screen bg-[#FAF7F2] flex items-center justify-center p-6">
-          <div className="max-w-md w-full rounded-3xl bg-white border border-[#221F1D]/10 p-6 text-center space-y-4 shadow-sm">
-            <h1 className="font-display text-2xl font-semibold text-[#221F1D]">
+        <div className="min-h-screen bg-[#FAF8F4] flex items-center justify-center p-6">
+          <div className="max-w-md w-full rounded-3xl bg-white border border-[#C59B43]/35 p-6 text-center space-y-4 shadow-sm">
+            <h1 className="font-display text-2xl font-semibold text-[#141210]">
               D&apos;Hair Studio – Obavijest
             </h1>
-            <p className="text-sm text-[#6E655F] break-words">{friendly}</p>
+            <p className="text-sm text-[#6F675E] break-words">{friendly}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="min-h-[44px] px-5 rounded-xl bg-[#221F1D] text-white text-sm font-semibold cursor-pointer"
+              className="min-h-[44px] px-5 rounded-xl bg-[#141210] border border-[#C59B43]/50 text-[#FAF8F4] text-sm font-semibold cursor-pointer"
             >
               Osvježi aplikaciju
             </button>

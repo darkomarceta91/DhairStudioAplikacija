@@ -73,8 +73,8 @@ function SalonAppShell() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#FAF7F2] flex items-center justify-center p-6">
-        <p className="font-display text-2xl text-[#221F1D]">Učitavanje salona...</p>
+      <div className="min-h-screen bg-[#FAF8F4] flex items-center justify-center p-6">
+        <p className="font-display text-2xl text-[#141210]">Učitavanje salona...</p>
       </div>
     );
   }
@@ -203,32 +203,32 @@ function SalonAppShell() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#221F1D] flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#FAF8F4] text-[#141210] flex flex-col lg:flex-row">
       {/* Desktop Sidebar Rail */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-white border-r border-[#221F1D]/8 p-5 justify-between sticky top-0 h-screen overflow-y-auto">
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-white border-r border-[#C59B43]/25 p-5 justify-between sticky top-0 h-screen overflow-y-auto">
         <div className="space-y-5">
           <div className="flex items-center gap-3 px-1">
             <img
               src="/src/assets/images/dhair_refined_logo_1796822240493.jpg"
               alt="D'Hair Studio"
               referrerPolicy="no-referrer"
-              className="w-14 h-11 rounded-xl object-contain bg-[#FAF7F2] border border-[#B5915B]/25 p-0.5"
+              className="w-14 h-11 rounded-xl object-contain bg-[#FAF8F4] border border-[#C59B43]/35 p-0.5"
             />
             <div className="min-w-0">
-              <p className="font-display text-xl font-semibold text-[#221F1D] leading-tight truncate">
+              <p className="font-display text-xl font-semibold text-[#141210] leading-tight truncate">
                 D&apos;Hair Studio
               </p>
-              <p className="text-xs text-[#6E655F] truncate">Salon Manager · Banja Luka</p>
+              <p className="text-xs text-[#6F675E] truncate">Salon Manager · Banja Luka</p>
             </div>
           </div>
 
           <button
             type="button"
             onClick={() => openNewAppointment({ date: getTodayISO() })}
-            className="w-full min-h-[48px] px-4 rounded-2xl bg-[#C4797F] text-white text-sm font-semibold hover:bg-[#b56a70] transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+            className="w-full min-h-[48px] px-4 rounded-2xl bg-[#141210] text-[#FAF8F4] border border-[#C59B43]/50 text-sm font-semibold hover:bg-[#29241F] transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer"
           >
-            <Plus className="w-5 h-5" />
-            Novi termin
+            <Plus className="w-5 h-5 text-[#E4C67D]" />
+            <span>Novi termin</span>
           </button>
 
           <nav className="space-y-1">
@@ -241,8 +241,8 @@ function SalonAppShell() {
                   onClick={() => handleTabChange(item.id)}
                   className={`w-full min-h-[44px] px-3.5 rounded-xl flex items-center gap-3 text-sm font-medium transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#F9EBEC] text-[#8F3F46] font-semibold'
-                      : 'text-[#57514C] hover:bg-[#FAF7F2] hover:text-[#221F1D]'
+                      ? 'bg-[#141210] text-[#E4C67D] font-semibold shadow-xs'
+                      : 'text-[#4D463F] hover:bg-[#F7F1E4] hover:text-[#141210]'
                   }`}
                 >
                   {item.icon}
@@ -253,7 +253,7 @@ function SalonAppShell() {
           </nav>
         </div>
 
-        <div className="pt-4 border-t border-[#221F1D]/8 text-xs text-[#6E655F] px-1">
+        <div className="pt-4 border-t border-[#C59B43]/20 text-xs text-[#6F675E] px-1">
           <p>Interni sistem salona</p>
           <p className="mt-0.5">24h · BAM (KM) · Offline spremno</p>
         </div>
@@ -263,19 +263,19 @@ function SalonAppShell() {
       <main className="flex-1 min-w-0">
 
         {!isOnline && (
-          <div className="bg-[#FDF1E4] border-b border-[#F4D8B8] px-4 py-2 text-xs font-medium text-[#9C5314] flex items-center justify-center gap-2">
+          <div className="bg-[#F7F1E4] border-b border-[#DEC68E] px-4 py-2 text-xs font-medium text-[#7A5A1B] flex items-center justify-center gap-2">
             <WifiOff className="w-4 h-4" />
             <span>Offline način rada — svi unosi se čuvaju lokalno na uređaju.</span>
           </div>
         )}
 
         {syncError && (
-          <div className="bg-[#FBEAEA] border-b border-[#F2CACA] px-4 py-2.5 text-xs font-medium text-[#9E2F2F] flex items-center justify-between gap-3">
+          <div className="bg-[#141210] border-b border-[#C59B43]/40 px-4 py-2.5 text-xs font-medium text-[#E4C67D] flex items-center justify-between gap-3">
             <span className="break-words">{syncError}</span>
             <button
               type="button"
               onClick={clearSyncError}
-              className="px-2.5 py-1 rounded-lg bg-white border border-[#F2CACA] text-[#9E2F2F] font-semibold shrink-0 cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-white text-[#141210] font-semibold shrink-0 cursor-pointer"
             >
               Zatvori
             </button>
@@ -377,7 +377,7 @@ function SalonAppShell() {
       </main>
 
       {/* Mobile Fixed Bottom Navigation Bar */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#221F1D]/10 pb-safe">
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#C59B43]/25 pb-safe">
         <div className="grid grid-cols-5 h-16 items-center">
           {mobileNavItems.map((item) => {
             const active =
@@ -391,14 +391,19 @@ function SalonAppShell() {
                 key={item.id}
                 type="button"
                 onClick={() => handleTabChange(item.id)}
-                className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
-                  active ? 'text-[#C4797F]' : 'text-[#6E655F]'
+                className={`h-full flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer relative ${
+                  active ? 'text-[#141210]' : 'text-[#6F675E]'
                 }`}
               >
-                {item.icon}
+                {active && (
+                  <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[#C59B43]" />
+                )}
+                <span className={active ? 'text-[#B5892F]' : 'text-[#6F675E]'}>
+                  {item.icon}
+                </span>
                 <span
                   className={`text-[11px] leading-none ${
-                    active ? 'font-semibold' : 'font-medium'
+                    active ? 'font-bold text-[#141210]' : 'font-medium'
                   }`}
                 >
                   {item.label}
@@ -463,7 +468,7 @@ function SalonAppShell() {
 
       {/* Toast Feedback */}
       {toast && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-[#221F1D] text-white text-xs sm:text-sm font-medium shadow-xl">
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-[#141210] border border-[#C59B43]/50 text-[#FAF8F4] text-xs sm:text-sm font-medium shadow-xl">
           {toast}
         </div>
       )}

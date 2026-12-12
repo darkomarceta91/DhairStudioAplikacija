@@ -10,13 +10,13 @@ import {
 import { addDaysISO, getTodayISO } from '../utils/formatters';
 
 export const DEFAULT_SALON_HOURS: Record<number, DaySchedule> = {
-  0: { enabled: false, start: '09:00', end: '15:00' }, // Nedjelja - Neradni dan
-  1: { enabled: true, start: '09:00', end: '20:00' },
-  2: { enabled: true, start: '09:00', end: '20:00' },
-  3: { enabled: true, start: '09:00', end: '20:00' },
-  4: { enabled: true, start: '09:00', end: '20:00' },
-  5: { enabled: true, start: '09:00', end: '20:00' },
-  6: { enabled: true, start: '09:00', end: '16:00' }, // Subota skraćeno
+  0: { enabled: true, start: '09:00', end: '18:00' }, // Nedjelja
+  1: { enabled: true, start: '09:00', end: '18:00' }, // Ponedjeljak
+  2: { enabled: true, start: '09:00', end: '18:00' }, // Utorak
+  3: { enabled: true, start: '09:00', end: '18:00' }, // Srijeda
+  4: { enabled: true, start: '09:00', end: '18:00' }, // Četvrtak
+  5: { enabled: true, start: '09:00', end: '18:00' }, // Petak
+  6: { enabled: true, start: '08:00', end: '16:00' }, // Subota
 };
 
 export const DEFAULT_LOYALTY_SETTINGS = {

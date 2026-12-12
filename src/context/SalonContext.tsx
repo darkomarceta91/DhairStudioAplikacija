@@ -1,7 +1,9 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
   browserLocalPersistence,
+  EmailAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   sendEmailVerification,
   setPersistence,
   signInWithEmailAndPassword,
@@ -36,6 +38,7 @@ import {
 import {
   buildInitialAppointments,
   DEFAULT_LOYALTY_SETTINGS,
+  DEFAULT_SALON_HOURS,
   INITIAL_CUSTOMERS,
   INITIAL_EMPLOYEES,
   INITIAL_MATERIALS,
@@ -72,6 +75,7 @@ import { syncAppointmentReminders } from '../utils/notifications';
 
 const SALON_ID = 'dhair-banjaluka';
 const MODERN_CATALOG_SYNC_KEY = 'dhair_modern_catalog_v2_synced';
+const WORKING_HOURS_SYNC_KEY = 'dhair_hours_0918_sat0816_v1';
 
 export type ProfileLinkStatus =
   | 'idle'
@@ -163,7 +167,11 @@ interface SalonContextValue {
     appointmentId: string,
     patch: Partial<ReminderLog> & { statusLabel: string }
   ) => Promise<void>;
+  verifyActionPassword: (password: string) => Promise<void>;
   deleteAppointment: (id: string) => Promise<void>;
+  deleteAppointmentsBatch: (ids: string[]) => Promise<void>;
+  deleteCustomer: (id: string, deleteLinkedAppointments?: boolean) => Promise<void>;
+  deleteCustomersBatch: (ids: string[], deleteLinkedAppointments?: boolean) => Promise<void>;
   addCustomer: (
     cust: Omit<Customer, 'id' | 'firstVisitDate'> & { firstVisitDate?: string }
   ) => Promise<Customer>;
@@ -173,7 +181,12 @@ interface SalonContextValue {
     delta: number,
     reason: string
   ) => Promise<void>;
-  addService: (srv: Omit<ServiceItem, 'id'>) => Promise<void>;
+  redeemCustomerLoyaltyReward: (appointmentId: string) => Promise<{
+    discountBam: number;
+    discountPercent: number;
+    remainingPoints: number;
+  }>;
+  addService: (srv: Omit<ServiceItem, 'id'>) => Promise<ServiceItem>;
   updateService: (id: string, patch: Partial<ServiceItem>) => Promise<void>;
   deleteService: (id: string) => Promise<void>;
   addEmployee: (emp: Omit<Employee, 'id'>) => Promise<void>;
@@ -1030,6 +1043,50 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, [authReady, userProfileReady, uid, servicesLoaded, services, userProfileRole, currentUser.role]);
 
+  // One-time safe sync for owner so salon & employee working hours match 09-18h (Sat 08-16h) with no breaks
+  useEffect(() => {
+    if (!authReady || !userProfileReady || !uid || !hasSettingsDoc) return;
+    const isOwnerAccount = userProfileRole === 'owner' && currentUser.role === 'owner';
+    if (!isOwnerAccount) return;
+
+    try {
+      if (localStorage.getItem(WORKING_HOURS_SYNC_KEY) === '1') return;
+    } catch {
+      // Ignore storage errors
+    }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const batch = writeBatch(db);
+        batch.update(doc(db, 'settings', SALON_ID), {
+          workingHours: DEFAULT_SALON_HOURS,
+          updatedAt: serverTimestamp(),
+        });
+        employees.forEach((emp) => {
+          batch.update(doc(db, 'employees', emp.id), {
+            schedule: DEFAULT_SALON_HOURS,
+            updatedAt: serverTimestamp(),
+          });
+        });
+        if (!cancelled) {
+          await batch.commit();
+          try {
+            localStorage.setItem(WORKING_HOURS_SYNC_KEY, '1');
+          } catch {
+            // Ignore storage errors
+          }
+        }
+      } catch (err) {
+        console.warn('Working hours one-time sync skipped:', err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, userProfileReady, uid, hasSettingsDoc, employees, userProfileRole, currentUser.role]);
+
   const findCustomerByPhone = (phone: string): Customer | undefined => {
     const targetDigits = normalizePhoneDigits(phone);
     if (!targetDigits || targetDigits.length < 6) return undefined;
@@ -1115,8 +1172,8 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       priceBam: totalPrice,
       discountBam,
       finalAmountBam,
-      paidAmountBam: Number(apt.paidAmountBam) || 0,
-      paymentStatus: apt.paymentStatus || 'nije_placeno',
+      paidAmountBam: finalAmountBam,
+      paymentStatus: 'placeno',
       employeeId: clamp(apt.employeeId || 'emp-dragana', 128),
       employeeName: clamp(apt.employeeName, 80, 'Dragana'),
       note: clamp(apt.note, 1000),
@@ -1234,16 +1291,51 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     finalPriceBam?: number,
     treatmentDetails?: TreatmentDetails
   ) => {
+    const apt = appointments.find((a) => a.id === id);
     const safePatch: Record<string, unknown> = {
       status,
       updatedAt: serverTimestamp(),
     };
     if (finalPriceBam !== undefined) {
-      safePatch.priceBam = Math.max(0, Math.min(10000, Number(finalPriceBam)));
+      const clampedPrice = Math.max(0, Math.min(10000, Number(finalPriceBam)));
+      safePatch.priceBam = clampedPrice;
+      const discount = apt?.discountBam || 0;
+      const finalAmt = Math.max(0, clampedPrice - discount);
+      safePatch.finalAmountBam = finalAmt;
+      safePatch.paidAmountBam = finalAmt;
+      safePatch.paymentStatus = 'placeno';
     }
     const cleaned = sanitizeTreatmentDetails(treatmentDetails);
     if (cleaned) {
       safePatch.treatmentDetails = cleaned;
+    }
+
+    const loyaltyCfg = settings.loyaltySettings || DEFAULT_LOYALTY_SETTINGS;
+    if (
+      status === 'zavrseno' &&
+      apt &&
+      loyaltyCfg.enabled &&
+      !apt.loyaltyPointsAwarded
+    ) {
+      const effectiveAmount =
+        finalPriceBam !== undefined
+          ? Math.max(0, Math.max(0, Math.min(10000, Number(finalPriceBam))) - (apt.discountBam || 0))
+          : getAppointmentFinalAmount(apt);
+      const earned =
+        (loyaltyCfg.pointsPerVisit || 0) +
+        Math.floor(effectiveAmount / 10) * (loyaltyCfg.pointsPer10Bam || 0);
+      const cust = customers.find((c) => c.id === apt.customerId);
+      if (cust && earned > 0) {
+        const batch = writeBatch(db);
+        safePatch.loyaltyPointsAwarded = earned;
+        batch.update(doc(db, 'appointments', id), safePatch);
+        batch.update(doc(db, 'customers', cust.id), {
+          loyaltyPoints: (cust.loyaltyPoints || 0) + earned,
+          updatedAt: serverTimestamp(),
+        });
+        await runFirestoreWrite(batch.commit(), OperationType.UPDATE, `appointments/${id}`);
+        return;
+      }
     }
 
     await runFirestoreWrite(
@@ -1309,25 +1401,14 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const discountBam = Math.max(0, Math.min(totalPrice, Number(payload.discountBam) || 0));
     const finalAmountBam = Math.max(0, totalPrice - discountBam);
 
-    const existingPaid = typeof apt.paidAmountBam === 'number' ? apt.paidAmountBam : 0;
-    const paidNow = Math.max(0, Math.min(10000, Number(payload.paidNowBam) || 0));
-    const newPaidTotal =
-      payload.paymentStatus === 'nije_placeno'
-        ? existingPaid
-        : Math.min(finalAmountBam, existingPaid + paidNow);
-
-    const computedStatus: PaymentStatus =
-      newPaidTotal <= 0
-        ? 'nije_placeno'
-        : newPaidTotal >= finalAmountBam
-        ? 'placeno'
-        : 'djelimicno';
+    const newPaidTotal = finalAmountBam;
+    const computedStatus: PaymentStatus = 'placeno';
 
     const existingPayments = Array.isArray(apt.payments) ? [...apt.payments] : [];
-    if (paidNow > 0 && payload.paymentStatus !== 'nije_placeno') {
+    if (finalAmountBam > 0) {
       existingPayments.push({
         id: makeId('pay'),
-        amountBam: paidNow,
+        amountBam: finalAmountBam,
         method: payload.paymentMethod,
         date: getTodayISO(),
         time: getCurrentTimeHHMM(),
@@ -1386,12 +1467,11 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     }
 
-    // Loyalty points: NEVER award on unpaid bills & NEVER award twice for the same appointment!
+    // Loyalty points: never award twice for the same appointment!
     let pointsEarned = 0;
     const loyaltyCfg = settings.loyaltySettings || DEFAULT_LOYALTY_SETTINGS;
     if (
       loyaltyCfg.enabled &&
-      computedStatus !== 'nije_placeno' &&
       newPaidTotal > 0 &&
       !apt.loyaltyPointsAwarded
     ) {
@@ -1506,12 +1586,80 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     );
   };
 
+  const verifyActionPassword = async (password: string) => {
+    const user = auth.currentUser;
+    if (!user || !user.email) {
+      throw new Error('Nema aktivne prijavljene sesije za provjeru lozinke.');
+    }
+    if (!password) {
+      throw new Error('Unesite lozinku za potvrdu brisanja.');
+    }
+    try {
+      const cred = EmailAuthProvider.credential(user.email, password);
+      await reauthenticateWithCredential(user, cred);
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: string }).code || '')
+          : '';
+      if (
+        code === 'auth/wrong-password' ||
+        code === 'auth/invalid-credential' ||
+        code === 'auth/invalid-login-credentials'
+      ) {
+        throw new Error('Pogrešna lozinka. Pokušajte ponovo.');
+      }
+      if (code === 'auth/too-many-requests') {
+        throw new Error('Previše neuspješnih pokušaja. Sačekajte minut i pokušajte ponovo.');
+      }
+      throw new Error('Provjera lozinke nije uspjela. Pokušajte ponovo.');
+    }
+  };
+
   const deleteAppointment = async (id: string) => {
     await runFirestoreWrite(
       deleteDoc(doc(db, 'appointments', id)),
       OperationType.DELETE,
       `appointments/${id}`
     );
+  };
+
+  const deleteAppointmentsBatch = async (ids: string[]) => {
+    if (ids.length === 0) return;
+    const batch = writeBatch(db);
+    for (const id of ids) {
+      batch.delete(doc(db, 'appointments', id));
+    }
+    await runFirestoreWrite(batch.commit(), OperationType.DELETE, 'appointments/batch');
+  };
+
+  const deleteCustomer = async (id: string, deleteLinkedAppointments = true) => {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'customers', id));
+    if (deleteLinkedAppointments) {
+      const linked = appointments.filter((a) => a.customerId === id);
+      for (const apt of linked) {
+        batch.delete(doc(db, 'appointments', apt.id));
+      }
+    }
+    await runFirestoreWrite(batch.commit(), OperationType.DELETE, `customers/${id}`);
+  };
+
+  const deleteCustomersBatch = async (ids: string[], deleteLinkedAppointments = true) => {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    const batch = writeBatch(db);
+    for (const id of idSet) {
+      batch.delete(doc(db, 'customers', id));
+    }
+    if (deleteLinkedAppointments) {
+      for (const apt of appointments) {
+        if (idSet.has(apt.customerId)) {
+          batch.delete(doc(db, 'appointments', apt.id));
+        }
+      }
+    }
+    await runFirestoreWrite(batch.commit(), OperationType.DELETE, 'customers/batch');
   };
 
   const addCustomer = async (
@@ -1587,33 +1735,115 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       reason: clamp(reason, 160, 'Ručna korekcija vlasnice'),
     });
 
+    const patch: Record<string, unknown> = {
+      loyaltyPoints: nextPoints,
+      updatedAt: serverTimestamp(),
+    };
+    if (userProfileRole === 'owner') {
+      patch.loyaltyAdjustments = adjustments.slice(0, 20);
+    }
+
     await runFirestoreWrite(
-      updateDoc(doc(db, 'customers', customerId), {
-        loyaltyPoints: nextPoints,
-        loyaltyAdjustments: adjustments.slice(0, 20),
-        updatedAt: serverTimestamp(),
-      }),
+      updateDoc(doc(db, 'customers', customerId), patch),
       OperationType.UPDATE,
       `customers/${customerId}`
     );
   };
 
-  const addService = async (srv: Omit<ServiceItem, 'id'>) => {
+  const redeemCustomerLoyaltyReward = async (
+    appointmentId: string
+  ): Promise<{ discountBam: number; discountPercent: number; remainingPoints: number }> => {
+    const apt = appointments.find((a) => a.id === appointmentId);
+    if (!apt) throw new Error('Termin nije pronađen.');
+    const cust = customers.find((c) => c.id === apt.customerId);
+    if (!cust) throw new Error('Klijentica nije pronađena.');
+
+    const loyaltyCfg = settings.loyaltySettings || DEFAULT_LOYALTY_SETTINGS;
+    if (!loyaltyCfg.enabled) {
+      throw new Error('Program lojalnosti je trenutno isključen.');
+    }
+    const threshold = Math.max(1, loyaltyCfg.rewardThresholdPoints || 100);
+    const currentPoints = cust.loyaltyPoints || 0;
+    if (currentPoints < threshold) {
+      throw new Error(
+        `Klijentica trenutno ima ${currentPoints} od potrebnih ${threshold} bodova.`
+      );
+    }
+
+    const discountPercent = Math.max(0, Math.min(100, loyaltyCfg.rewardDiscountPercent || 15));
+    const basePrice = Math.max(0, Number(apt.priceBam) || 0);
+    const discountBam = Math.min(basePrice, Math.round((basePrice * discountPercent) / 100));
+    const finalAmountBam = Math.max(0, basePrice - discountBam);
+    const remainingPoints = Math.max(0, currentPoints - threshold);
+
+    const rewardNote = `Popust lojalnosti -${discountPercent}% (-${discountBam} KM)`;
+    const nextNote = apt.note?.includes('Popust lojalnosti')
+      ? apt.note
+      : apt.note
+      ? clamp(`${apt.note} · ${rewardNote}`, 1000)
+      : rewardNote;
+
+    const adjustments = Array.isArray(cust.loyaltyAdjustments)
+      ? [...cust.loyaltyAdjustments]
+      : [];
+    adjustments.unshift({
+      date: getTodayISO(),
+      delta: -threshold,
+      reason: clamp(`Iskorišten popust -${discountPercent}% (${apt.date})`, 160),
+    });
+
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'appointments', apt.id), {
+      discountBam,
+      finalAmountBam,
+      paidAmountBam: finalAmountBam,
+      paymentStatus: 'placeno',
+      note: nextNote,
+      updatedAt: serverTimestamp(),
+    });
+
+    const custPatch: Record<string, unknown> = {
+      loyaltyPoints: remainingPoints,
+      updatedAt: serverTimestamp(),
+    };
+    if (userProfileRole === 'owner') {
+      custPatch.loyaltyAdjustments = adjustments.slice(0, 20);
+    }
+    batch.update(doc(db, 'customers', cust.id), custPatch);
+
+    await runFirestoreWrite(batch.commit(), OperationType.UPDATE, `appointments/${apt.id}`);
+    return { discountBam, discountPercent, remainingPoints };
+  };
+
+  const addService = async (srv: Omit<ServiceItem, 'id'>): Promise<ServiceItem> => {
     const id = makeId('srv');
-    const payload: Record<string, unknown> = {
+    const created: ServiceItem = {
       id,
-      salonId: SALON_ID,
       name: clamp(srv.name, 100, 'Usluga'),
       defaultDurationMinutes: Math.max(15, Math.min(600, Number(srv.defaultDurationMinutes) || 30)),
       defaultPriceBam: Math.max(0, Math.min(10000, Number(srv.defaultPriceBam) || 0)),
       category: clamp(srv.category, 60, 'Šišanje'),
       active: Boolean(srv.active),
+      description: srv.description ? clamp(srv.description, 400) : undefined,
+      recommendedIntervalDays:
+        typeof srv.recommendedIntervalDays === 'number'
+          ? Math.max(0, Math.min(365, srv.recommendedIntervalDays))
+          : undefined,
+    };
+    const payload: Record<string, unknown> = {
+      id: created.id,
+      salonId: SALON_ID,
+      name: created.name,
+      defaultDurationMinutes: created.defaultDurationMinutes,
+      defaultPriceBam: created.defaultPriceBam,
+      category: created.category,
+      active: created.active,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
-    if (srv.description) payload.description = clamp(srv.description, 400);
-    if (typeof srv.recommendedIntervalDays === 'number') {
-      payload.recommendedIntervalDays = Math.max(0, Math.min(365, srv.recommendedIntervalDays));
+    if (created.description) payload.description = created.description;
+    if (typeof created.recommendedIntervalDays === 'number') {
+      payload.recommendedIntervalDays = created.recommendedIntervalDays;
     }
 
     await runFirestoreWrite(
@@ -1621,6 +1851,7 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       OperationType.CREATE,
       `services/${id}`
     );
+    return created;
   };
 
   const updateService = async (id: string, patch: Partial<ServiceItem>) => {
@@ -2113,8 +2344,6 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       'Popust (KM)',
       'Konačni račun (KM)',
       'Plaćeno (KM)',
-      'Dugovanje (KM)',
-      'Status naplate',
       'Način plaćanja',
     ];
     const rows = appointments
@@ -2122,7 +2351,6 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       .map((a) => {
         const finalAmt = getAppointmentFinalAmount(a);
         const paidAmt = getAppointmentPaidAmount(a);
-        const debt = Math.max(0, finalAmt - paidAmt);
         return [
           a.id,
           a.date,
@@ -2133,8 +2361,6 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           a.discountBam || 0,
           finalAmt,
           paidAmt,
-          debt,
-          getAppointmentPaymentStatus(a),
           a.paymentMethod || 'gotovina',
         ];
       });
@@ -2333,10 +2559,15 @@ export const SalonProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         completeTreatmentAndCheckout,
         recordFollowUpPayment,
         logAppointmentReminder,
+        verifyActionPassword,
         deleteAppointment,
+        deleteAppointmentsBatch,
+        deleteCustomer,
+        deleteCustomersBatch,
         addCustomer,
         updateCustomer,
         adjustCustomerLoyaltyPoints,
+        redeemCustomerLoyaltyReward,
         addService,
         updateService,
         deleteService,

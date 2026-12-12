@@ -5,14 +5,17 @@ import {
   Award,
   BarChart3,
   Bell,
+  CheckSquare,
   ChevronRight,
   Clock,
   CreditCard,
   Download,
+  Lock,
   Package,
   Plus,
   Scissors,
   Smartphone,
+  Square,
   Trash2,
   Upload,
   Users,
@@ -34,7 +37,6 @@ import {
   DAY_NAMES_FULL,
   formatBam,
   formatDateDMY,
-  getAppointmentDebtAmount,
   getAppointmentFinalAmount,
   getAppointmentPaidAmount,
   getTodayISO,
@@ -46,6 +48,7 @@ import {
   requestNotificationPermission,
   showSalonNotification,
 } from '../utils/notifications';
+import { PasswordConfirmModal } from './PasswordConfirmModal';
 
 interface MoreScreenProps {
   section: MoreSection;
@@ -92,7 +95,6 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
     firebaseUser,
     signOutSalon,
     isOnline,
-    recordFollowUpPayment,
     addService,
     updateService,
     deleteService,
@@ -101,6 +103,8 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
     addMaterial,
     updateMaterial,
     deleteMaterial,
+    deleteAppointmentsBatch,
+    deleteCustomersBatch,
     updateSettings,
     seedStarterSalon,
     seedSampleRecords,
@@ -164,6 +168,12 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
   // Loyalty form state
   const loyaltyCfg = settings.loyaltySettings || DEFAULT_LOYALTY_SETTINGS;
   const [loyaltyDraft, setLoyaltyDraft] = useState<LoyaltySettings>(loyaltyCfg);
+
+  // Password-protected cleanup (appointments & customers)
+  const [cleanupTab, setCleanupTab] = useState<'termini' | 'klijentice'>('termini');
+  const [selectedAptIds, setSelectedAptIds] = useState<string[]>([]);
+  const [selectedCustIds, setSelectedCustIds] = useState<string[]>([]);
+  const [showCleanupPasswordModal, setShowCleanupPasswordModal] = useState(false);
 
   const isOwner = currentUser.role === 'owner';
 
@@ -281,17 +291,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
     }
 
     const avgBill =
-      completedPeriod.length > 0 ? realizedRevenue / completedPeriod.length : 0;
-
-    // All unpaid / partially paid completed debts (across all dates)
-    const unpaidDebts = appointments
-      .filter((a) => a.status === 'zavrseno' && getAppointmentDebtAmount(a) > 0)
-      .sort((a, b) => b.date.localeCompare(a.date));
-
-    const totalDebtBam = unpaidDebts.reduce(
-      (sum, a) => sum + getAppointmentDebtAmount(a),
-      0
-    );
+      activePeriod.length > 0 ? realizedRevenue / activePeriod.length : 0;
 
     const inventorySpendBam = materials.reduce(
       (sum, m) => sum + (m.purchasePriceBam || 0),
@@ -313,6 +313,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
       monthlyCount: monthApts.length,
       realizedRevenue,
       avgBill,
+      activeCount: activePeriod.length,
       completedCount: completedPeriod.length,
       cancelledCount,
       noShowCount,
@@ -321,8 +322,6 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
       cashTotal,
       cardTotal,
       otherTotal,
-      unpaidDebts,
-      totalDebtBam,
       inventorySpendBam,
       popularServices: Array.from(serviceCounts.values()).sort((a, b) => b.revenue - a.revenue),
       employeeActivity: Array.from(empCounts.values()).sort((a, b) => b.revenue - a.revenue),
@@ -510,17 +509,17 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           <button
             type="button"
             onClick={() => onChangeSection('menu')}
-            className="min-w-[44px] min-h-[44px] rounded-xl bg-white border border-[#221F1D]/10 flex items-center justify-center text-[#221F1D] hover:bg-[#F3EDE3] cursor-pointer"
+            className="min-w-[44px] min-h-[44px] rounded-xl bg-white border border-[#141210]/12 flex items-center justify-center text-[#141210] hover:bg-[#F7F1E4] cursor-pointer"
             aria-label="Nazad"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
         )}
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#221F1D]">
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#141210]">
             {title}
           </h1>
-          {subtitle && <p className="text-xs sm:text-sm text-[#6E655F]">{subtitle}</p>}
+          {subtitle && <p className="text-xs sm:text-sm text-[#6F675E]">{subtitle}</p>}
         </div>
       </div>
     </div>
@@ -534,8 +533,8 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
     return (
       <div className="space-y-5 pb-24 lg:pb-10">
         {renderSectionHeader(
-          section === 'finansije' ? 'Finansije i naplata' : 'Statistika i finansije salona',
-          'Ostvareni promet po uplatama, dugovanja, učinak tima i troškovi nabavke'
+          section === 'finansije' ? 'Promet i finansije' : 'Promet i statistika salona',
+          'Ostvareni promet po uslugama, učinak tima i troškovi nabavke'
         )}
 
         {/* Period Filter */}
@@ -555,8 +554,8 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
               onClick={() => setStatsPeriod(key)}
               className={`min-h-[40px] px-4 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                 statsPeriod === key
-                  ? 'bg-[#221F1D] text-white'
-                  : 'bg-white border border-[#221F1D]/10 text-[#6E655F] hover:text-[#221F1D]'
+                  ? 'bg-[#141210] text-[#E4C67D] border border-[#C59B43]/50'
+                  : 'bg-white border border-[#141210]/12 text-[#6F675E] hover:text-[#141210]'
               }`}
             >
               {label}
@@ -564,147 +563,89 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           ))}
         </div>
 
-        {/* 4 KPI Cards */}
+        {/* 4 KPI Cards with crisp geometric sans numerals */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="rounded-2xl bg-[#F3EDE3] border border-[#B5915B]/25 p-4">
-            <p className="text-xs text-[#7D5B22] font-medium">Ostvareni promet</p>
-            <p className="mt-1.5 font-display text-3xl font-semibold text-[#221F1D] tabular-nums">
+          <div className="rounded-2xl bg-[#141210] border border-[#C59B43]/55 p-4">
+            <p className="text-xs text-[#E4C67D] font-medium">Ostvareni promet</p>
+            <p className="mt-1.5 font-sans text-2xl sm:text-3xl font-bold tracking-tight text-[#FAF8F4] tabular-nums">
               {formatBam(analytics.realizedRevenue)}
             </p>
-            <p className="mt-1 text-xs text-[#6E655F]">Stvarno naplaćeno u periodu</p>
+            <p className="mt-1 text-xs text-[#C8BEB0]">Ukupno u odabranom periodu</p>
           </div>
 
-          <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-4">
-            <p className="text-xs text-[#6E655F]">Prosječan račun</p>
-            <p className="mt-1.5 font-display text-3xl font-semibold text-[#221F1D] tabular-nums">
+          <div className="rounded-2xl bg-white border border-[#141210]/10 p-4">
+            <p className="text-xs text-[#6F675E]">Prosječan račun</p>
+            <p className="mt-1.5 font-sans text-2xl sm:text-3xl font-bold tracking-tight text-[#141210] tabular-nums">
               {formatBam(analytics.avgBill)}
             </p>
-            <p className="mt-1 text-xs text-[#6E655F]">
-              {analytics.completedCount} završenih tretmana
+            <p className="mt-1 text-xs text-[#6F675E] tabular-nums">
+              {analytics.activeCount} termina ({analytics.completedCount} završeno)
             </p>
           </div>
 
-          <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-4">
-            <p className="text-xs text-[#6E655F]">Jedinstvene klijentice</p>
-            <p className="mt-1.5 font-display text-3xl font-semibold text-[#C4797F] tabular-nums">
+          <div className="rounded-2xl bg-[#F7F1E4] border border-[#DEC68E] p-4">
+            <p className="text-xs text-[#7A5A1B] font-medium">Klijentice</p>
+            <p className="mt-1.5 font-sans text-2xl sm:text-3xl font-bold tracking-tight text-[#141210] tabular-nums">
               {analytics.uniqueClientsCount}
             </p>
-            <p className="mt-1 text-xs text-[#6E655F]">
-              Otkazano: {analytics.cancelledCount} · Nije došla: {analytics.noShowCount}
+            <p className="mt-1 text-xs text-[#7A5A1B] tabular-nums">
+              Otkazano: {analytics.cancelledCount}
             </p>
           </div>
 
-          <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-4">
-            <p className="text-xs text-[#6E655F]">Neplaćena dugovanja</p>
-            <p className="mt-1.5 font-display text-3xl font-semibold text-[#9E2F2F] tabular-nums">
-              {formatBam(analytics.totalDebtBam)}
-            </p>
-            <p className="mt-1 text-xs text-[#6E655F]">
-              {analytics.unpaidDebts.length} otvorenih računa
-            </p>
-          </div>
-        </div>
-
-        {/* Payment Methods Breakdown & Separate Inventory Purchases */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-5 space-y-3">
-            <div className="flex items-center gap-2">
-              <CreditCard className="w-4 h-4 text-[#B5915B]" />
-              <h2 className="font-display text-xl font-semibold text-[#221F1D]">
-                Struktura uplata i popusti
-              </h2>
-            </div>
-            <div className="grid grid-cols-3 gap-2.5 text-center">
-              <div className="rounded-xl bg-[#FAF7F2] p-3">
-                <p className="text-xs text-[#6E655F]">{PAYMENT_METHOD_LABELS.gotovina}</p>
-                <p className="mt-1 text-base font-bold text-[#221F1D] tabular-nums">
-                  {formatBam(analytics.cashTotal)}
-                </p>
-              </div>
-              <div className="rounded-xl bg-[#FAF7F2] p-3">
-                <p className="text-xs text-[#6E655F]">{PAYMENT_METHOD_LABELS.kartica}</p>
-                <p className="mt-1 text-base font-bold text-[#221F1D] tabular-nums">
-                  {formatBam(analytics.cardTotal)}
-                </p>
-              </div>
-              <div className="rounded-xl bg-[#FAF7F2] p-3">
-                <p className="text-xs text-[#6E655F]">{PAYMENT_METHOD_LABELS.drugo}</p>
-                <p className="mt-1 text-base font-bold text-[#221F1D] tabular-nums">
-                  {formatBam(analytics.otherTotal)}
-                </p>
-              </div>
-            </div>
-            <p className="text-xs text-[#6E655F] tabular-nums">
-              Odobreni popusti u odabranom periodu:{' '}
-              <strong className="text-[#221F1D]">{formatBam(analytics.totalDiscounts)}</strong>
-            </p>
-          </div>
-
-          <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-5 space-y-2.5">
-            <div className="flex items-center gap-2">
-              <Package className="w-4 h-4 text-[#C4797F]" />
-              <h2 className="font-display text-xl font-semibold text-[#221F1D]">
-                Troškovi nabavke zaliha
-              </h2>
-            </div>
-            <p className="font-display text-3xl font-semibold text-[#221F1D] tabular-nums">
+          <div className="rounded-2xl bg-white border border-[#141210]/10 p-4">
+            <p className="text-xs text-[#6F675E]">Nabavka zaliha</p>
+            <p className="mt-1.5 font-sans text-2xl sm:text-3xl font-bold tracking-tight text-[#141210] tabular-nums">
               {formatBam(analytics.inventorySpendBam)}
             </p>
-            <p className="text-xs text-[#6E655F]">
-              Ukupno evidentirana nabavna vrijednost materijala (prikazano odvojeno od prometa
-              usluga).
-            </p>
+            <p className="mt-1 text-xs text-[#6F675E]">Evidentirani troškovi materijala</p>
           </div>
         </div>
 
-        {/* Unpaid Debts List with 1-tap Settle */}
-        {analytics.unpaidDebts.length > 0 && (
-          <div className="rounded-2xl bg-white border border-[#F2CACA] p-5 space-y-3">
-            <h2 className="font-display text-xl font-semibold text-[#9E2F2F]">
-              Otvorena dugovanja klijentica ({analytics.unpaidDebts.length})
+        {/* Payment Methods Breakdown */}
+        <div className="rounded-2xl bg-white border border-[#141210]/10 p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <CreditCard className="w-4 h-4 text-[#B5892F]" />
+            <h2 className="font-display text-xl font-semibold text-[#141210]">
+              Struktura uplata i popusti
             </h2>
-            <div className="space-y-2">
-              {analytics.unpaidDebts.map((apt) => {
-                const debt = getAppointmentDebtAmount(apt);
-                return (
-                  <div
-                    key={apt.id}
-                    className="rounded-xl bg-[#FAF7F2] border border-[#221F1D]/8 p-3.5 flex flex-wrap items-center justify-between gap-3"
-                  >
-                    <div>
-                      <p className="text-sm font-semibold text-[#221F1D]">
-                        {apt.customerName} · {formatDateDMY(apt.date)}
-                      </p>
-                      <p className="text-xs text-[#6E655F] tabular-nums">
-                        {apt.serviceName} · Ukupno {formatBam(getAppointmentFinalAmount(apt))} ·
-                        Dug <strong className="text-[#9E2F2F]">{formatBam(debt)}</strong>
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await recordFollowUpPayment(apt.id, debt, 'gotovina', 'Zatvaranje duga');
-                        onNotify(`Dug od ${formatBam(debt)} za ${apt.customerName} je naplaćen.`);
-                      }}
-                      className="min-h-[38px] px-3.5 rounded-xl bg-[#221F1D] text-white text-xs font-semibold cursor-pointer"
-                    >
-                      Naplati u gotovini ({formatBam(debt)})
-                    </button>
-                  </div>
-                );
-              })}
+          </div>
+          <div className="grid grid-cols-3 gap-2.5 text-center">
+            <div className="rounded-xl bg-[#FAF8F4] border border-[#141210]/8 p-3">
+              <p className="text-xs text-[#6F675E]">{PAYMENT_METHOD_LABELS.gotovina}</p>
+              <p className="mt-1 font-sans text-base sm:text-lg font-bold tracking-tight text-[#141210] tabular-nums">
+                {formatBam(analytics.cashTotal)}
+              </p>
+            </div>
+            <div className="rounded-xl bg-[#FAF8F4] border border-[#141210]/8 p-3">
+              <p className="text-xs text-[#6F675E]">{PAYMENT_METHOD_LABELS.kartica}</p>
+              <p className="mt-1 font-sans text-base sm:text-lg font-bold tracking-tight text-[#141210] tabular-nums">
+                {formatBam(analytics.cardTotal)}
+              </p>
+            </div>
+            <div className="rounded-xl bg-[#FAF8F4] border border-[#141210]/8 p-3">
+              <p className="text-xs text-[#6F675E]">{PAYMENT_METHOD_LABELS.drugo}</p>
+              <p className="mt-1 font-sans text-base sm:text-lg font-bold tracking-tight text-[#141210] tabular-nums">
+                {formatBam(analytics.otherTotal)}
+              </p>
             </div>
           </div>
-        )}
+          {analytics.totalDiscounts > 0 && (
+            <p className="text-xs text-[#6F675E] tabular-nums">
+              Odobreni popusti u odabranom periodu:{' '}
+              <strong className="text-[#141210]">{formatBam(analytics.totalDiscounts)}</strong>
+            </p>
+          )}
+        </div>
 
         {/* Services & Employees Bar Charts */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-5 space-y-3">
-            <h2 className="font-display text-xl font-semibold text-[#221F1D]">
+          <div className="rounded-2xl bg-white border border-[#141210]/10 p-5 space-y-3">
+            <h2 className="font-display text-xl font-semibold text-[#141210]">
               Promet po uslugama
             </h2>
             {analytics.popularServices.length === 0 ? (
-              <p className="text-sm text-[#6E655F]">Nema podataka za odabrani period.</p>
+              <p className="text-sm text-[#6F675E]">Nema podataka za odabrani period.</p>
             ) : (
               <div className="space-y-3">
                 {analytics.popularServices.slice(0, 8).map((item) => {
@@ -712,16 +653,16 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                   return (
                     <div key={item.name} className="space-y-1">
                       <div className="flex items-center justify-between text-xs sm:text-sm">
-                        <span className="font-medium text-[#221F1D] truncate pr-2">
+                        <span className="font-medium text-[#141210] truncate pr-2">
                           {item.name} ({item.count})
                         </span>
-                        <span className="font-bold text-[#221F1D] tabular-nums shrink-0">
+                        <span className="font-bold text-[#141210] tabular-nums shrink-0">
                           {formatBam(item.revenue)}
                         </span>
                       </div>
-                      <div className="h-2 rounded-full bg-[#FAF7F2] overflow-hidden">
+                      <div className="h-2 rounded-full bg-[#FAF8F4] overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[#C4797F]"
+                          className="h-full rounded-full bg-[#141210]"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -732,12 +673,12 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
             )}
           </div>
 
-          <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-5 space-y-3">
-            <h2 className="font-display text-xl font-semibold text-[#221F1D]">
+          <div className="rounded-2xl bg-white border border-[#141210]/10 p-5 space-y-3">
+            <h2 className="font-display text-xl font-semibold text-[#141210]">
               Promet po zaposlenima
             </h2>
             {analytics.employeeActivity.length === 0 ? (
-              <p className="text-sm text-[#6E655F]">Nema podataka za odabrani period.</p>
+              <p className="text-sm text-[#6F675E]">Nema podataka za odabrani period.</p>
             ) : (
               <div className="space-y-3">
                 {analytics.employeeActivity.map((item) => {
@@ -745,16 +686,16 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                   return (
                     <div key={item.name} className="space-y-1">
                       <div className="flex items-center justify-between text-xs sm:text-sm">
-                        <span className="font-medium text-[#221F1D]">
+                        <span className="font-medium text-[#141210]">
                           {item.name} ({item.count} termina)
                         </span>
-                        <span className="font-bold text-[#221F1D] tabular-nums">
+                        <span className="font-bold text-[#141210] tabular-nums">
                           {formatBam(item.revenue)}
                         </span>
                       </div>
-                      <div className="h-2 rounded-full bg-[#FAF7F2] overflow-hidden">
+                      <div className="h-2 rounded-full bg-[#FAF8F4] overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[#B5915B]"
+                          className="h-full rounded-full bg-[#C59B43]"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -768,18 +709,18 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
 
         {/* Most Used Products / Formulas */}
         {analytics.topProducts.length > 0 && (
-          <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-5 space-y-3">
-            <h2 className="font-display text-xl font-semibold text-[#221F1D]">
+          <div className="rounded-2xl bg-white border border-[#141210]/10 p-5 space-y-3">
+            <h2 className="font-display text-xl font-semibold text-[#141210]">
               Najčešće korišteni proizvodi i nijanse
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {analytics.topProducts.map((p) => (
                 <div
                   key={p.name}
-                  className="rounded-xl bg-[#FAF7F2] px-3.5 py-2.5 flex items-center justify-between text-xs sm:text-sm"
+                  className="rounded-xl bg-[#FAF8F4] border border-[#141210]/8 px-3.5 py-2.5 flex items-center justify-between text-xs sm:text-sm"
                 >
-                  <span className="font-medium text-[#221F1D] truncate pr-2">{p.name}</span>
-                  <span className="font-bold text-[#8F3F46] tabular-nums shrink-0">
+                  <span className="font-medium text-[#141210] truncate pr-2">{p.name}</span>
+                  <span className="font-bold text-[#7A5A1B] tabular-nums shrink-0">
                     {p.count}×
                   </span>
                 </div>
@@ -818,12 +759,12 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
         )}
 
         {isOwner && (
-          <div className="rounded-2xl bg-[#F3EDE3] border border-[#B5915B]/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="rounded-2xl bg-[#F7F1E4] border border-[#DEC68E] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold text-[#221F1D]">
+              <p className="text-sm font-semibold text-[#141210]">
                 Moderan ženski cjenovnik salona
               </p>
-              <p className="text-xs text-[#6E655F]">
+              <p className="text-xs text-[#6F675E]">
                 Učitajte ili osvježite preporučenih 17 usluga (Balayage, AirTouch, Babylights,
                 Olaplex, Keratin, Svečane frizure...)
               </p>
@@ -832,7 +773,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
               type="button"
               onClick={handleLoadModernCatalog}
               disabled={loadingCatalog}
-              className="min-h-[44px] px-4 rounded-xl bg-[#221F1D] text-white text-xs sm:text-sm font-semibold hover:bg-[#383330] disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] px-4 rounded-xl bg-[#141210] border border-[#C59B43]/55 text-[#FAF8F4] text-xs sm:text-sm font-semibold hover:bg-[#29241F] disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
             >
               {loadingCatalog ? 'Učitavanje...' : 'Učitaj sve usluge (17)'}
             </button>
@@ -842,9 +783,9 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
         {isOwner ? (
           <form
             onSubmit={handleSaveService}
-            className="rounded-2xl bg-white border border-[#221F1D]/8 p-4 space-y-3"
+            className="rounded-2xl bg-white border border-[#141210]/10 p-4 space-y-3"
           >
-            <h2 className="text-sm font-semibold text-[#221F1D]">
+            <h2 className="text-sm font-semibold text-[#141210]">
               {editingService ? `Uredi: ${editingService.name}` : 'Dodaj novu uslugu'}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -854,12 +795,12 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 value={srvName}
                 onChange={(e) => setSrvName(e.target.value)}
                 placeholder="Naziv usluge"
-                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm focus:outline-none focus:border-[#C59B43]"
               />
               <select
                 value={srvCategory}
                 onChange={(e) => setSrvCategory(e.target.value)}
-                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm focus:outline-none focus:border-[#C59B43]"
               >
                 {allServiceCategories.map((c) => (
                   <option key={c} value={c}>
@@ -874,7 +815,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 value={srvDuration}
                 onChange={(e) => setSrvDuration(e.target.value)}
                 placeholder="Trajanje (min)"
-                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm tabular-nums"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm tabular-nums focus:outline-none focus:border-[#C59B43]"
               />
               <input
                 type="number"
@@ -883,7 +824,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 value={srvPrice}
                 onChange={(e) => setSrvPrice(e.target.value)}
                 placeholder="Cijena (KM)"
-                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm tabular-nums"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm tabular-nums focus:outline-none focus:border-[#C59B43]"
               />
             </div>
 
@@ -893,7 +834,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 value={srvCustomCat}
                 onChange={(e) => setSrvCustomCat(e.target.value)}
                 placeholder="Nova kategorija (opcionalno)"
-                className="min-h-[42px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs sm:text-sm"
+                className="min-h-[42px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs sm:text-sm"
               />
               <input
                 type="number"
@@ -902,21 +843,21 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 value={srvInterval}
                 onChange={(e) => setSrvInterval(e.target.value)}
                 placeholder="Preporučeni interval (dani, npr. 28)"
-                className="min-h-[42px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs sm:text-sm tabular-nums"
+                className="min-h-[42px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs sm:text-sm tabular-nums"
               />
               <input
                 type="text"
                 value={srvDescription}
                 onChange={(e) => setSrvDescription(e.target.value)}
                 placeholder="Kratak opis usluge (opcionalno)"
-                className="min-h-[42px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs sm:text-sm"
+                className="min-h-[42px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs sm:text-sm"
               />
             </div>
 
             <div className="flex items-center gap-2">
               <button
                 type="submit"
-                className="min-h-[44px] px-5 rounded-xl bg-[#221F1D] text-white text-sm font-semibold cursor-pointer"
+                className="min-h-[44px] px-5 rounded-xl bg-[#141210] border border-[#C59B43]/55 text-[#FAF8F4] text-sm font-semibold cursor-pointer"
               >
                 {editingService ? 'Sačuvaj izmjenu' : 'Dodaj uslugu'}
               </button>
@@ -929,7 +870,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                     setSrvDescription('');
                     setSrvInterval('');
                   }}
-                  className="min-h-[44px] px-4 rounded-xl bg-[#FAF7F2] text-sm cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#FAF8F4] text-sm cursor-pointer"
                 >
                   Odustani
                 </button>
@@ -937,7 +878,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
             </div>
           </form>
         ) : (
-          <div className="rounded-2xl bg-[#F3EDE3] p-4 text-xs text-[#6E655F]">
+          <div className="rounded-2xl bg-[#F7F1E4] border border-[#DEC68E] p-4 text-xs text-[#7A5A1B]">
             Prijavljeni ste kao zaposlena. Za izmjenu cjenovnika prebacite profil na vlasnicu
             (Dragana).
           </div>
@@ -952,8 +893,8 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
               onClick={() => setSrvFilterCat(cat)}
               className={`min-h-[40px] px-3.5 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 srvFilterCat === cat
-                  ? 'bg-[#C4797F] text-white'
-                  : 'bg-white border border-[#221F1D]/10 text-[#6E655F] hover:text-[#221F1D]'
+                  ? 'bg-[#141210] text-[#E4C67D] border border-[#C59B43]/50'
+                  : 'bg-white border border-[#141210]/12 text-[#6F675E] hover:text-[#141210]'
               }`}
             >
               {cat}
@@ -963,7 +904,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
 
         <div className="space-y-2.5">
           {visibleServices.length === 0 ? (
-            <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-6 text-center text-sm text-[#6E655F]">
+            <div className="rounded-2xl bg-white border border-[#141210]/10 p-6 text-center text-sm text-[#6F675E]">
               Nema usluga u ovoj kategoriji. Dodirnite &ldquo;Učitaj sve usluge (17)&rdquo; iznad
               ili dodajte novu uslugu.
             </div>
@@ -973,26 +914,26 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 key={srv.id}
                 className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                   srv.active
-                    ? 'bg-white border-[#221F1D]/8'
-                    : 'bg-[#EFECE8]/60 border-[#221F1D]/8 opacity-75'
+                    ? 'bg-white border-[#141210]/10'
+                    : 'bg-[#EFECE8]/70 border-[#141210]/10 opacity-75'
                 }`}
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-base font-semibold text-[#221F1D]">{srv.name}</h3>
-                    <span className="text-xs text-[#6E655F]">· {srv.category}</span>
+                    <h3 className="text-base font-semibold text-[#141210]">{srv.name}</h3>
+                    <span className="text-xs text-[#6F675E]">· {srv.category}</span>
                     {!srv.active && (
-                      <span className="text-[11px] font-semibold text-[#9E2F2F] bg-[#FBEAEA] px-2 py-0.5 rounded-md">
+                      <span className="text-[11px] font-semibold text-[#141210] bg-[#EFECE8] border border-[#141210]/15 px-2 py-0.5 rounded-md">
                         Arhivirana
                       </span>
                     )}
                   </div>
                   {srv.description && (
-                    <p className="text-xs text-[#57514C] mt-0.5">{srv.description}</p>
+                    <p className="text-xs text-[#4D463F] mt-0.5">{srv.description}</p>
                   )}
-                  <p className="text-xs text-[#6E655F] tabular-nums mt-0.5">
+                  <p className="text-xs text-[#6F675E] tabular-nums mt-0.5">
                     Trajanje: {srv.defaultDurationMinutes} min · Cijena:{' '}
-                    <span className="font-semibold text-[#221F1D]">
+                    <span className="font-semibold text-[#141210]">
                       {formatBam(srv.defaultPriceBam)}
                     </span>
                     {srv.recommendedIntervalDays
@@ -1006,14 +947,14 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                     <button
                       type="button"
                       onClick={() => updateService(srv.id, { active: !srv.active })}
-                      className="min-h-[40px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs font-medium text-[#57514C] cursor-pointer"
+                      className="min-h-[40px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs font-medium text-[#4D463F] cursor-pointer"
                     >
                       {srv.active ? 'Arhiviraj' : 'Aktiviraj'}
                     </button>
                     <button
                       type="button"
                       onClick={() => startEditService(srv)}
-                      className="min-h-[40px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs font-semibold text-[#221F1D] cursor-pointer"
+                      className="min-h-[40px] px-3.5 rounded-xl bg-[#F7F1E4] border border-[#DEC68E] text-xs font-semibold text-[#141210] cursor-pointer"
                     >
                       Uredi
                     </button>
@@ -1024,7 +965,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                         onNotify('Usluga je uklonjena.');
                       }}
                       aria-label="Obriši uslugu"
-                      className="min-w-[40px] min-h-[40px] rounded-xl bg-[#FBEAEA] text-[#9E2F2F] flex items-center justify-center cursor-pointer"
+                      className="min-w-[40px] min-h-[40px] rounded-xl bg-[#F5F2ED] border border-[#141210]/15 text-[#141210] hover:bg-[#EAE4DC] flex items-center justify-center cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -1046,7 +987,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
       <div className="space-y-5 pb-24 lg:pb-10">
         {renderSectionHeader(
           'Zaposlene i radni rasporedi',
-          'Upravljanje timom, statusom, smjenama i dnevnim pauzama'
+          'Upravljanje timom, statusom i radnim smjenama'
         )}
 
         {isOwner && (
@@ -1054,9 +995,9 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
             <button
               type="button"
               onClick={() => setShowNewEmp((v) => !v)}
-              className="min-h-[44px] px-4 rounded-xl bg-[#221F1D] text-white text-sm font-medium flex items-center gap-2 cursor-pointer"
+              className="min-h-[44px] px-4 rounded-xl bg-[#141210] border border-[#C59B43]/55 text-[#FAF8F4] text-sm font-medium flex items-center gap-2 cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4 text-[#E4C67D]" />
               Dodaj zaposlenu
             </button>
           </div>
@@ -1065,7 +1006,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
         {showNewEmp && isOwner && (
           <form
             onSubmit={handleCreateEmployee}
-            className="rounded-2xl bg-white border border-[#221F1D]/8 p-4 space-y-3"
+            className="rounded-2xl bg-white border border-[#141210]/10 p-4 space-y-3"
           >
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <input
@@ -1074,26 +1015,26 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 value={empName}
                 onChange={(e) => setEmpName(e.target.value)}
                 placeholder="Ime i prezime"
-                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm"
               />
               <input
                 type="text"
                 value={empTitle}
                 onChange={(e) => setEmpTitle(e.target.value)}
                 placeholder="Pozicija"
-                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm"
               />
               <input
                 type="tel"
                 value={empPhone}
                 onChange={(e) => setEmpPhone(e.target.value)}
                 placeholder="Telefon"
-                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm"
               />
             </div>
             <button
               type="submit"
-              className="min-h-[44px] px-5 rounded-xl bg-[#C4797F] text-white text-sm font-semibold cursor-pointer"
+              className="min-h-[44px] px-5 rounded-xl bg-[#B5892F] text-white text-sm font-semibold hover:bg-[#9A7222] cursor-pointer"
             >
               Sačuvaj zaposlenu
             </button>
@@ -1113,7 +1054,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
             return (
               <div
                 key={emp.id}
-                className="rounded-2xl bg-white border border-[#221F1D]/8 p-4 space-y-3"
+                className="rounded-2xl bg-white border border-[#141210]/10 p-4 space-y-3"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3.5">
@@ -1121,19 +1062,19 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                       src={emp.avatar}
                       alt={emp.name}
                       referrerPolicy="no-referrer"
-                      className="w-14 h-14 rounded-2xl object-cover shrink-0"
+                      className="w-14 h-14 rounded-2xl object-cover border border-[#C59B43]/35 shrink-0"
                     />
                     <div>
                       <div className="flex items-center gap-2">
-                        <h3 className="text-base font-semibold text-[#221F1D]">{emp.name}</h3>
-                        <span className="text-xs text-[#B5915B] font-medium">
+                        <h3 className="text-base font-semibold text-[#141210]">{emp.name}</h3>
+                        <span className="text-xs text-[#7A5A1B] font-medium">
                           {emp.role === 'owner' ? 'Vlasnica' : 'Zaposlena'}
                         </span>
                       </div>
-                      <p className="text-xs text-[#6E655F]">
+                      <p className="text-xs text-[#6F675E]">
                         {emp.title} · {emp.phone}
                       </p>
-                      <p className="text-xs text-[#57514C] mt-0.5">
+                      <p className="text-xs text-[#4D463F] mt-0.5">
                         Status: {emp.active ? 'Aktivna' : 'Neaktivna'} · Danas zakazano:{' '}
                         <strong className="tabular-nums">{todayCount}</strong>
                       </p>
@@ -1145,9 +1086,9 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                       <button
                         type="button"
                         onClick={() => setExpandedEmpId(expanded ? null : emp.id)}
-                        className="min-h-[40px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs font-semibold text-[#221F1D] cursor-pointer"
+                        className="min-h-[40px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs font-semibold text-[#141210] cursor-pointer"
                       >
-                        {expanded ? 'Sakrij raspored' : 'Smjene i pauze'}
+                        {expanded ? 'Sakrij raspored' : 'Radno vrijeme'}
                       </button>
                       {emp.role !== 'owner' && (
                         <button
@@ -1157,8 +1098,8 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                           }
                           className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer ${
                             emp.active
-                              ? 'bg-[#EFECE8] text-[#57514C]'
-                              : 'bg-[#F9EBEC] text-[#8F3F46]'
+                              ? 'bg-[#EFECE8] text-[#4D463F]'
+                              : 'bg-[#F7F1E4] border border-[#DEC68E] text-[#7A5A1B]'
                           }`}
                         >
                           {emp.active ? 'Deaktiviraj' : 'Aktiviraj'}
@@ -1169,19 +1110,19 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 </div>
 
                 {expanded && isOwner && (
-                  <div className="pt-3 border-t border-[#221F1D]/8 space-y-2.5">
+                  <div className="pt-3 border-t border-[#141210]/10 space-y-2.5">
                     {[1, 2, 3, 4, 5, 6, 0].map((dow) => {
-                      const sched = emp.schedule[dow] || {
-                        enabled: false,
-                        start: '09:00',
-                        end: '20:00',
-                      };
+                      const sched = emp.schedule[dow] || (
+                        dow === 6
+                          ? { enabled: true, start: '08:00', end: '16:00' }
+                          : { enabled: true, start: '09:00', end: '18:00' }
+                      );
                       return (
                         <div
                           key={dow}
-                          className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-[#221F1D]/6 last:border-b-0"
+                          className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-[#141210]/6 last:border-b-0"
                         >
-                          <label className="flex items-center gap-2 text-sm text-[#221F1D] min-w-[130px] cursor-pointer">
+                          <label className="flex items-center gap-2 text-sm text-[#141210] min-w-[130px] cursor-pointer">
                             <input
                               type="checkbox"
                               checked={sched.enabled}
@@ -1193,13 +1134,13 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                                   },
                                 })
                               }
-                              className="w-4 h-4 accent-[#C4797F]"
+                              className="w-4 h-4 accent-[#B5892F]"
                             />
                             {DAY_NAMES_FULL[dow]}
                           </label>
                           {sched.enabled ? (
                             <div className="flex flex-wrap items-center gap-2 text-xs">
-                              <span className="text-[#6E655F]">Smjena:</span>
+                              <span className="text-[#6F675E]">Smjena:</span>
                               <input
                                 type="time"
                                 value={sched.start}
@@ -1211,7 +1152,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                                     },
                                   })
                                 }
-                                className="px-2 py-1 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 tabular-nums"
+                                className="px-2 py-1 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 tabular-nums"
                               />
                               <span>–</span>
                               <input
@@ -1225,39 +1166,11 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                                     },
                                   })
                                 }
-                                className="px-2 py-1 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 tabular-nums"
-                              />
-                              <span className="text-[#6E655F] ml-1">Pauza:</span>
-                              <input
-                                type="time"
-                                value={sched.breakStart || ''}
-                                onChange={(e) =>
-                                  updateEmployee(emp.id, {
-                                    schedule: {
-                                      ...emp.schedule,
-                                      [dow]: { ...sched, breakStart: e.target.value },
-                                    },
-                                  })
-                                }
-                                className="px-2 py-1 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 tabular-nums"
-                              />
-                              <span>–</span>
-                              <input
-                                type="time"
-                                value={sched.breakEnd || ''}
-                                onChange={(e) =>
-                                  updateEmployee(emp.id, {
-                                    schedule: {
-                                      ...emp.schedule,
-                                      [dow]: { ...sched, breakEnd: e.target.value },
-                                    },
-                                  })
-                                }
-                                className="px-2 py-1 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 tabular-nums"
+                                className="px-2 py-1 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 tabular-nums"
                               />
                             </div>
                           ) : (
-                            <span className="text-xs text-[#6E655F]">Neradni dan</span>
+                            <span className="text-xs text-[#6F675E]">Neradni dan</span>
                           )}
                         </div>
                       );
@@ -1291,9 +1204,9 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
         {isOwner && (
           <form
             onSubmit={handleAddMaterial}
-            className="rounded-2xl bg-white border border-[#221F1D]/8 p-4 space-y-3"
+            className="rounded-2xl bg-white border border-[#141210]/10 p-4 space-y-3"
           >
-            <h2 className="text-sm font-semibold text-[#221F1D]">
+            <h2 className="text-sm font-semibold text-[#141210]">
               Dodaj proizvod / boju na zalihe
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -1303,19 +1216,19 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 value={matName}
                 onChange={(e) => setMatName(e.target.value)}
                 placeholder="Naziv (npr. Tinta 9.1)"
-                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm"
               />
               <input
                 type="text"
                 value={matBrand}
                 onChange={(e) => setMatBrand(e.target.value)}
                 placeholder="Brend (npr. Keune)"
-                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm"
               />
               <select
                 value={matCat}
                 onChange={(e) => setMatCat(e.target.value)}
-                className="min-h-[44px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm"
+                className="min-h-[44px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm"
               >
                 {MATERIAL_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
@@ -1332,12 +1245,12 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 value={matQty}
                 onChange={(e) => setMatQty(e.target.value)}
                 placeholder="Količina"
-                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm tabular-nums"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm tabular-nums"
               />
               <select
                 value={matUnit}
                 onChange={(e) => setMatUnit(e.target.value)}
-                className="min-h-[44px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm"
+                className="min-h-[44px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm"
               >
                 <option value="kom">kom</option>
                 <option value="ml">ml</option>
@@ -1350,7 +1263,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 value={matMin}
                 onChange={(e) => setMatMin(e.target.value)}
                 placeholder="Min. prag"
-                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm tabular-nums"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm tabular-nums"
               />
               <input
                 type="number"
@@ -1359,20 +1272,20 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 value={matPrice}
                 onChange={(e) => setMatPrice(e.target.value)}
                 placeholder="Nabavna cijena (KM)"
-                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm tabular-nums"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm tabular-nums"
               />
               <input
                 type="text"
                 value={matNotes}
                 onChange={(e) => setMatNotes(e.target.value)}
                 placeholder="Napomena (opc.)"
-                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm"
               />
             </div>
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="min-h-[44px] px-5 rounded-xl bg-[#221F1D] text-white text-sm font-semibold cursor-pointer"
+                className="min-h-[44px] px-5 rounded-xl bg-[#141210] border border-[#C59B43]/55 text-[#FAF8F4] text-sm font-semibold cursor-pointer"
               >
                 Dodaj na stanje
               </button>
@@ -1388,8 +1301,8 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
               onClick={() => setMatFilter('sve')}
               className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer ${
                 matFilter === 'sve'
-                  ? 'bg-[#221F1D] text-white'
-                  : 'bg-white border border-[#221F1D]/10 text-[#6E655F]'
+                  ? 'bg-[#141210] text-[#E4C67D] border border-[#C59B43]/50'
+                  : 'bg-white border border-[#141210]/12 text-[#6F675E]'
               }`}
             >
               Sve ({materials.length})
@@ -1399,8 +1312,8 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
               onClick={() => setMatFilter('nedostaju')}
               className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer ${
                 matFilter === 'nedostaju'
-                  ? 'bg-[#D9822B] text-white'
-                  : 'bg-[#FDF1E4] border border-[#F4D8B8] text-[#9C5314]'
+                  ? 'bg-[#B5892F] text-white'
+                  : 'bg-[#F7F1E4] border border-[#DEC68E] text-[#7A5A1B]'
               }`}
             >
               Nedostaju ({lowStockCount})
@@ -1410,7 +1323,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           <select
             value={matCatFilter}
             onChange={(e) => setMatCatFilter(e.target.value)}
-            className="min-h-[38px] px-3 rounded-xl bg-white border border-[#221F1D]/10 text-xs"
+            className="min-h-[38px] px-3 rounded-xl bg-white border border-[#141210]/12 text-xs"
           >
             <option value="Sve">Sve kategorije</option>
             {MATERIAL_CATEGORIES.map((c) => (
@@ -1423,7 +1336,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
 
         <div className="space-y-2.5">
           {visibleMaterials.length === 0 ? (
-            <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-6 text-center text-sm text-[#6E655F]">
+            <div className="rounded-2xl bg-white border border-[#141210]/10 p-6 text-center text-sm text-[#6F675E]">
               Nema artikala koji odgovaraju odabranom filteru.
             </div>
           ) : (
@@ -1434,18 +1347,18 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 <div
                   key={m.id}
                   className={`rounded-2xl border p-4 space-y-2.5 ${
-                    isLow ? 'bg-[#FDF1E4] border-[#F4D8B8]' : 'bg-white border-[#221F1D]/8'
+                    isLow ? 'bg-[#F7F1E4] border-[#C59B43]/70' : 'bg-white border-[#141210]/10'
                   }`}
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <p className="text-sm font-semibold text-[#221F1D] truncate">
+                        <p className="text-sm font-semibold text-[#141210] truncate">
                           {m.brand} · {m.name}
                         </p>
-                        <span className="text-[11px] text-[#6E655F]">· {m.category}</span>
+                        <span className="text-[11px] text-[#6F675E]">· {m.category}</span>
                       </div>
-                      <p className="text-xs text-[#6E655F] mt-0.5">
+                      <p className="text-xs text-[#6F675E] mt-0.5">
                         {isLow
                           ? 'Niske zalihe — potrebno dopuniti'
                           : `Minimalno stanje: ${m.minThreshold} ${m.unit}`}
@@ -1457,7 +1370,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                           : ''}
                       </p>
                       {m.notes && (
-                        <p className="text-[11px] text-[#57514C] mt-0.5">{m.notes}</p>
+                        <p className="text-[11px] text-[#4D463F] mt-0.5">{m.notes}</p>
                       )}
                     </div>
 
@@ -1470,11 +1383,11 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                           })
                         }
                         title="Potrošnja (−1)"
-                        className="min-w-[38px] min-h-[38px] rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-base font-bold cursor-pointer"
+                        className="min-w-[38px] min-h-[38px] rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-base font-bold cursor-pointer"
                       >
                         −
                       </button>
-                      <span className="min-w-[60px] text-center text-sm font-bold text-[#221F1D] tabular-nums">
+                      <span className="min-w-[60px] text-center text-sm font-bold text-[#141210] tabular-nums">
                         {m.quantity} {m.unit}
                       </span>
                       <button
@@ -1484,7 +1397,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                           setRestockAddQty('1');
                           setRestockPrice('');
                         }}
-                        className="min-h-[38px] px-3 rounded-xl bg-[#221F1D] text-white text-xs font-semibold cursor-pointer"
+                        className="min-h-[38px] px-3 rounded-xl bg-[#141210] text-[#FAF8F4] text-xs font-semibold cursor-pointer"
                       >
                         Nabavka (+)
                       </button>
@@ -1493,7 +1406,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                           type="button"
                           onClick={() => deleteMaterial(m.id)}
                           aria-label="Obriši materijal"
-                          className="min-w-[38px] min-h-[38px] rounded-xl bg-[#FBEAEA] text-[#9E2F2F] flex items-center justify-center cursor-pointer"
+                          className="min-w-[38px] min-h-[38px] rounded-xl bg-[#F5F2ED] border border-[#141210]/15 text-[#141210] hover:bg-[#EAE4DC] flex items-center justify-center cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1502,7 +1415,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                   </div>
 
                   {isRestocking && (
-                    <div className="pt-2 border-t border-[#221F1D]/10 flex flex-wrap items-center gap-2">
+                    <div className="pt-2 border-t border-[#141210]/10 flex flex-wrap items-center gap-2">
                       <input
                         type="number"
                         min={0.5}
@@ -1510,7 +1423,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                         value={restockAddQty}
                         onChange={(e) => setRestockAddQty(e.target.value)}
                         placeholder={`Dodaj (${m.unit})`}
-                        className="w-24 min-h-[36px] px-2.5 rounded-lg bg-white border border-[#221F1D]/15 text-xs font-bold tabular-nums"
+                        className="w-24 min-h-[36px] px-2.5 rounded-lg bg-white border border-[#141210]/15 text-xs font-bold tabular-nums"
                       />
                       <input
                         type="number"
@@ -1519,12 +1432,12 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                         value={restockPrice}
                         onChange={(e) => setRestockPrice(e.target.value)}
                         placeholder="Trošak nabavke (KM, opc.)"
-                        className="w-44 min-h-[36px] px-2.5 rounded-lg bg-white border border-[#221F1D]/15 text-xs tabular-nums"
+                        className="w-44 min-h-[36px] px-2.5 rounded-lg bg-white border border-[#141210]/15 text-xs tabular-nums"
                       />
                       <button
                         type="button"
                         onClick={() => void handleConfirmRestock(m)}
-                        className="min-h-[36px] px-3.5 rounded-lg bg-[#C4797F] text-white text-xs font-semibold cursor-pointer"
+                        className="min-h-[36px] px-3.5 rounded-lg bg-[#B5892F] text-white text-xs font-semibold hover:bg-[#9A7222] cursor-pointer"
                       >
                         Potvrdi nabavku
                       </button>
@@ -1553,14 +1466,16 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           'Pravila sakupljanja bodova, prag nagrade i popusti za stalne klijentice'
         )}
 
-        <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-5 space-y-4">
+        <div className="rounded-2xl bg-white border border-[#141210]/10 p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="font-display text-xl font-semibold text-[#221F1D]">
+              <h2 className="font-display text-xl font-semibold text-[#141210]">
                 Pravila bodovanja i nagrada
               </h2>
-              <p className="text-xs text-[#6E655F]">
-                Bodovi se dodjeljuju isključivo nakon plaćene posjete (nikada na neplaćeni račun).
+              <p className="text-xs text-[#6F675E]">
+                Bodovi se automatski dodjeljuju nakon završenog termina. Klijentice sa{' '}
+                {loyaltyDraft.rewardThresholdPoints}+ bodova imaju zlatni okvir na terminima dok
+                se popust ne iskoristi.
               </p>
             </div>
             <label className="flex items-center gap-2 cursor-pointer">
@@ -1571,7 +1486,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 onChange={(e) =>
                   setLoyaltyDraft((prev) => ({ ...prev, enabled: e.target.checked }))
                 }
-                className="w-5 h-5 accent-[#C4797F]"
+                className="w-5 h-5 accent-[#B5892F]"
               />
               <span className="text-xs font-semibold">
                 {loyaltyDraft.enabled ? 'Aktivan' : 'Isključen'}
@@ -1581,7 +1496,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[#6E655F] mb-1">
+              <label className="block text-xs font-medium text-[#6F675E] mb-1">
                 Bodovi po posjeti
               </label>
               <input
@@ -1592,11 +1507,11 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 onChange={(e) =>
                   setLoyaltyDraft((p) => ({ ...p, pointsPerVisit: Number(e.target.value) || 0 }))
                 }
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm font-bold tabular-nums"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm font-bold tabular-nums"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#6E655F] mb-1">
+              <label className="block text-xs font-medium text-[#6F675E] mb-1">
                 Bodovi na svakih 10 KM
               </label>
               <input
@@ -1607,11 +1522,11 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 onChange={(e) =>
                   setLoyaltyDraft((p) => ({ ...p, pointsPer10Bam: Number(e.target.value) || 0 }))
                 }
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm font-bold tabular-nums"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm font-bold tabular-nums"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#6E655F] mb-1">
+              <label className="block text-xs font-medium text-[#6F675E] mb-1">
                 Prag za nagradu (bodovi)
               </label>
               <input
@@ -1625,11 +1540,11 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                     rewardThresholdPoints: Number(e.target.value) || 100,
                   }))
                 }
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm font-bold tabular-nums"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm font-bold tabular-nums"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#6E655F] mb-1">
+              <label className="block text-xs font-medium text-[#6F675E] mb-1">
                 Popust za nagradu (%)
               </label>
               <input
@@ -1644,11 +1559,11 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                     rewardDiscountPercent: Number(e.target.value) || 0,
                   }))
                 }
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm font-bold tabular-nums"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm font-bold tabular-nums"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#6E655F] mb-1">
+              <label className="block text-xs font-medium text-[#6F675E] mb-1">
                 Popust za stalne klijentice (%)
               </label>
               <input
@@ -1663,11 +1578,11 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                     regularCustomerDiscountPercent: Number(e.target.value) || 0,
                   }))
                 }
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm font-bold tabular-nums"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm font-bold tabular-nums"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#6E655F] mb-1">
+              <label className="block text-xs font-medium text-[#6F675E] mb-1">
                 Rođendanski popust (%)
               </label>
               <input
@@ -1682,13 +1597,13 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                     birthdayDiscountPercent: Number(e.target.value) || 0,
                   }))
                 }
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm font-bold tabular-nums"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm font-bold tabular-nums"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#6E655F] mb-1">
+            <label className="block text-xs font-medium text-[#6F675E] mb-1">
               Posebne pogodnosti (opis)
             </label>
             <input
@@ -1698,7 +1613,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
               onChange={(e) =>
                 setLoyaltyDraft((p) => ({ ...p, specialPerksNote: e.target.value }))
               }
-              className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-sm"
+              className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-sm"
             />
           </div>
 
@@ -1710,7 +1625,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                   await updateSettings({ loyaltySettings: loyaltyDraft });
                   onNotify('Pravila programa lojalnosti su sačuvana.');
                 }}
-                className="min-h-[44px] px-5 rounded-xl bg-[#221F1D] text-white text-sm font-semibold cursor-pointer"
+                className="min-h-[44px] px-5 rounded-xl bg-[#141210] border border-[#C59B43]/55 text-[#FAF8F4] text-sm font-semibold cursor-pointer"
               >
                 Sačuvaj pravila lojalnosti
               </button>
@@ -1718,33 +1633,45 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           )}
         </div>
 
-        <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-5 space-y-3">
-          <h2 className="font-display text-xl font-semibold text-[#221F1D]">
+        <div className="rounded-2xl bg-white border border-[#141210]/10 p-5 space-y-3">
+          <h2 className="font-display text-xl font-semibold text-[#141210]">
             Klijentice sa sakupljenim bodovima
           </h2>
           {topLoyalCustomers.length === 0 ? (
-            <p className="text-xs text-[#6E655F]">
-              Još uvijek nema dodijeljenih bodova lojalnosti. Bodovi se dodaju nakon naplaćenih
-              tretmana.
+            <p className="text-xs text-[#6F675E]">
+              Još uvijek nema dodijeljenih bodova lojalnosti. Bodovi se automatski dodaju nakon
+              završenih termina.
             </p>
           ) : (
             <div className="space-y-2">
-              {topLoyalCustomers.map((c) => (
-                <div
-                  key={c.id}
-                  className="rounded-xl bg-[#FAF7F2] px-4 py-2.5 flex items-center justify-between text-sm"
-                >
-                  <div>
-                    <p className="font-semibold text-[#221F1D]">
-                      {c.firstName} {c.lastName}
-                    </p>
-                    <p className="text-xs text-[#6E655F]">{c.phone}</p>
+              {topLoyalCustomers.map((c) => {
+                const pts = c.loyaltyPoints || 0;
+                const reached = pts >= loyaltyDraft.rewardThresholdPoints;
+                return (
+                  <div
+                    key={c.id}
+                    className={`rounded-xl px-4 py-2.5 flex items-center justify-between gap-2 text-sm ${
+                      reached
+                        ? 'bg-gradient-to-br from-[#FFFDF7] to-[#F7F1E4] border-2 border-[#C59B43]'
+                        : 'bg-[#FAF8F4]'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#141210] truncate">
+                        {c.firstName} {c.lastName}
+                      </p>
+                      <p className="text-xs text-[#6F675E]">
+                        {c.phone}
+                        {reached &&
+                          ` · Kvota ispunjena (-${loyaltyDraft.rewardDiscountPercent}% popusta)`}
+                      </p>
+                    </div>
+                    <span className="font-bold text-[#7A5A1B] tabular-nums shrink-0">
+                      {pts} bodova
+                    </span>
                   </div>
-                  <span className="font-bold text-[#7D5B22] tabular-nums">
-                    {c.loyaltyPoints || 0} bodova
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -1752,7 +1679,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
     );
   }
 
-  // SUBSCREEN: POSTAVKE (RADNO VRIJEME + PAUZE, OBAVIJESTI, 7 CSV / JSON BACKUP)
+  // SUBSCREEN: POSTAVKE (RADNO VRIJEME, OBAVIJESTI, 7 CSV / JSON BACKUP)
   if (section === 'postavke') {
     const nextReminder = getNextUpcomingReminderPreview(appointments);
 
@@ -1760,17 +1687,17 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
       <div className="space-y-5 pb-24 lg:pb-10">
         {renderSectionHeader(
           'Postavke salona i kopije',
-          'Radno vrijeme, dnevne pauze, podsjetnici i potpuni CSV/JSON izvoz'
+          'Radno vrijeme, podsjetnici i potpuni CSV/JSON izvoz'
         )}
 
         {/* Notifications Card */}
-        <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-5 space-y-4">
+        <div className="rounded-2xl bg-white border border-[#141210]/10 p-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="font-display text-xl font-semibold text-[#221F1D]">
+              <h2 className="font-display text-xl font-semibold text-[#141210]">
                 Podsjetnici za termine
               </h2>
-              <p className="text-xs text-[#6E655F] mt-0.5">
+              <p className="text-xs text-[#6F675E] mt-0.5">
                 Prikazuje obavijest i opciju slanja Viber / WhatsApp / SMS poruke prije početka
                 termina.
               </p>
@@ -1782,16 +1709,16 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 onChange={(e) =>
                   updateSettings({ notificationsEnabled: e.target.checked })
                 }
-                className="w-5 h-5 accent-[#C4797F]"
+                className="w-5 h-5 accent-[#B5892F]"
               />
-              <span className="text-xs font-semibold text-[#221F1D]">
+              <span className="text-xs font-semibold text-[#141210]">
                 {settings.notificationsEnabled ? 'Uključeno' : 'Isključeno'}
               </span>
             </label>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <label className="text-xs font-medium text-[#6E655F]">
+            <label className="text-xs font-medium text-[#6F675E]">
               Vrijeme podsjetnika prije termina:
             </label>
             <select
@@ -1799,7 +1726,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
               onChange={(e) =>
                 updateSettings({ reminderMinutesBefore: Number(e.target.value) || 60 })
               }
-              className="min-h-[40px] px-3 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs font-semibold"
+              className="min-h-[40px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs font-semibold"
             >
               <option value={30}>30 minuta ranije</option>
               <option value={45}>45 minuta ranije</option>
@@ -1814,7 +1741,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
               <button
                 type="button"
                 onClick={handleRequestNotif}
-                className="min-h-[44px] px-4 rounded-xl bg-[#C4797F] text-white text-xs font-semibold cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl bg-[#B5892F] text-white text-xs font-semibold hover:bg-[#9A7222] cursor-pointer"
               >
                 Dozvoli obavijesti na ovom uređaju
               </button>
@@ -1828,12 +1755,12 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                   );
                   onNotify('Testna obavijest je poslana.');
                 }}
-                className="min-h-[44px] px-4 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs font-semibold text-[#221F1D] cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs font-semibold text-[#141210] cursor-pointer"
               >
                 Pošalji testnu obavijest
               </button>
             )}
-            <span className="text-xs text-[#6E655F]">
+            <span className="text-xs text-[#6F675E]">
               Status dozvole:{' '}
               {notifPerm === 'granted'
                 ? 'Odobreno'
@@ -1846,36 +1773,41 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           </div>
 
           {nextReminder && (
-            <p className="text-xs text-[#57514C] bg-[#FAF7F2] rounded-xl px-3.5 py-2.5">
+            <p className="text-xs text-[#4D463F] bg-[#FAF8F4] rounded-xl px-3.5 py-2.5">
               Sljedeći zakazani podsjetnik:{' '}
               <span className="font-semibold">{nextReminder}</span>
             </p>
           )}
         </div>
 
-        {/* Salon Working Hours + Breaks */}
-        <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-5 space-y-3">
-          <h2 className="font-display text-xl font-semibold text-[#221F1D]">
-            Radno vrijeme i dnevne pauze salona
-          </h2>
+        {/* Salon Working Hours (No Breaks) */}
+        <div className="rounded-2xl bg-white border border-[#141210]/10 p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-xl font-semibold text-[#141210]">
+              Radno vrijeme salona
+            </h2>
+            <span className="text-xs text-[#6F675E]">
+              Svaki dan 09:00–18:00 · Subota 08:00–16:00
+            </span>
+          </div>
           {!isOwner && (
-            <p className="text-xs text-[#6E655F]">
+            <p className="text-xs text-[#6F675E]">
               Samo vlasnica može mijenjati radno vrijeme salona.
             </p>
           )}
           <div className="space-y-2">
             {[1, 2, 3, 4, 5, 6, 0].map((dow) => {
-              const sched = settings.workingHours[dow] || {
-                enabled: false,
-                start: '09:00',
-                end: '20:00',
-              };
+              const sched = settings.workingHours[dow] || (
+                dow === 6
+                  ? { enabled: true, start: '08:00', end: '16:00' }
+                  : { enabled: true, start: '09:00', end: '18:00' }
+              );
               return (
                 <div
                   key={dow}
-                  className="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-[#221F1D]/8 last:border-b-0"
+                  className="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-[#141210]/8 last:border-b-0"
                 >
-                  <label className="flex items-center gap-2.5 text-sm font-medium text-[#221F1D] min-w-[130px]">
+                  <label className="flex items-center gap-2.5 text-sm font-medium text-[#141210] min-w-[130px]">
                     <input
                       type="checkbox"
                       disabled={!isOwner}
@@ -1888,7 +1820,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                           },
                         })
                       }
-                      className="w-4 h-4 accent-[#C4797F]"
+                      className="w-4 h-4 accent-[#B5892F]"
                     />
                     {DAY_NAMES_FULL[dow]}
                   </label>
@@ -1906,7 +1838,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                             },
                           })
                         }
-                        className="px-2 py-1 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 tabular-nums"
+                        className="px-2 py-1 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 tabular-nums"
                       />
                       <span>–</span>
                       <input
@@ -1921,41 +1853,11 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                             },
                           })
                         }
-                        className="px-2 py-1 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 tabular-nums"
-                      />
-                      <span className="text-[#6E655F] ml-1">Pauza:</span>
-                      <input
-                        type="time"
-                        disabled={!isOwner}
-                        value={sched.breakStart || ''}
-                        onChange={(e) =>
-                          updateSettings({
-                            workingHours: {
-                              ...settings.workingHours,
-                              [dow]: { ...sched, breakStart: e.target.value },
-                            },
-                          })
-                        }
-                        className="px-2 py-1 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 tabular-nums"
-                      />
-                      <span>–</span>
-                      <input
-                        type="time"
-                        disabled={!isOwner}
-                        value={sched.breakEnd || ''}
-                        onChange={(e) =>
-                          updateSettings({
-                            workingHours: {
-                              ...settings.workingHours,
-                              [dow]: { ...sched, breakEnd: e.target.value },
-                            },
-                          })
-                        }
-                        className="px-2 py-1 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 tabular-nums"
+                        className="px-2 py-1 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 tabular-nums"
                       />
                     </div>
                   ) : (
-                    <span className="text-xs text-[#6E655F]">Neradni dan</span>
+                    <span className="text-xs text-[#6F675E]">Neradni dan</span>
                   )}
                 </div>
               );
@@ -1964,11 +1866,11 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
         </div>
 
         {/* Export / Backup (All 7 CSVs + JSON + Duplicate-checked Import) */}
-        <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-5 space-y-3">
-          <h2 className="font-display text-xl font-semibold text-[#221F1D]">
+        <div className="rounded-2xl bg-white border border-[#141210]/10 p-5 space-y-3">
+          <h2 className="font-display text-xl font-semibold text-[#141210]">
             Sigurnosna kopija i izvoz (CSV / JSON)
           </h2>
-          <p className="text-xs text-[#6E655F]">
+          <p className="text-xs text-[#6F675E]">
             Besplatni lokalni izvoz svih podataka salona bez plaćenih servisa.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -2016,9 +1918,9 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                   downloadTextFile(item.fn(), item.file, 'text/csv;charset=utf-8;');
                   onNotify(`${item.label} je preuzet.`);
                 }}
-                className="min-h-[42px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs font-semibold text-[#221F1D] flex items-center justify-center gap-2 cursor-pointer"
+                className="min-h-[42px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs font-semibold text-[#141210] flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Download className="w-4 h-4 text-[#C4797F]" />
+                <Download className="w-4 h-4 text-[#B5892F]" />
                 {item.label}
               </button>
             ))}
@@ -2033,17 +1935,17 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 );
                 onNotify('Kompletna JSON kopija je preuzeta.');
               }}
-              className="min-h-[42px] px-3.5 rounded-xl bg-[#221F1D] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+              className="min-h-[42px] px-3.5 rounded-xl bg-[#141210] border border-[#C59B43]/55 text-[#FAF8F4] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Download className="w-4 h-4" />
+              <Download className="w-4 h-4 text-[#E4C67D]" />
               Preuzmi JSON kopiju
             </button>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="min-h-[42px] px-3.5 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/10 text-xs font-semibold text-[#221F1D] flex items-center justify-center gap-2 cursor-pointer"
+              className="min-h-[42px] px-3.5 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs font-semibold text-[#141210] flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Upload className="w-4 h-4 text-[#B5915B]" />
+              <Upload className="w-4 h-4 text-[#B5892F]" />
               Uvezi JSON kopiju
             </button>
             <input
@@ -2056,12 +1958,12 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           </div>
 
           {importPreview && (
-            <div className="rounded-2xl bg-[#FDF1E4] border border-[#F4D8B8] p-4 space-y-2.5 text-xs">
-              <div className="flex items-center gap-2 font-semibold text-[#9C5314]">
-                <AlertTriangle className="w-4 h-4" />
+            <div className="rounded-2xl bg-[#F7F1E4] border border-[#DEC68E] p-4 space-y-2.5 text-xs">
+              <div className="flex items-center gap-2 font-semibold text-[#7A5A1B]">
+                <AlertTriangle className="w-4 h-4 text-[#B5892F]" />
                 <span>Provjera rezervne kopije prije uvoza</span>
               </div>
-              <p className="text-[#221F1D]">
+              <p className="text-[#141210]">
                 Klijentice: <strong>{importPreview.newCustomersCount}</strong> novih ·{' '}
                 <strong>{importPreview.existingCustomersCount}</strong> već postojećih (biće
                 ažurirane bez duplikata).
@@ -2073,7 +1975,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleConfirmImport()}
-                  className="min-h-[38px] px-4 rounded-xl bg-[#221F1D] text-white font-semibold cursor-pointer"
+                  className="min-h-[38px] px-4 rounded-xl bg-[#141210] text-[#FAF8F4] font-semibold cursor-pointer"
                 >
                   Potvrdi uvoz
                 </button>
@@ -2083,7 +1985,7 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                     setImportPreview(null);
                     setPendingImportJson(null);
                   }}
-                  className="min-h-[38px] px-3 rounded-xl bg-white border border-[#221F1D]/10 text-[#6E655F] cursor-pointer"
+                  className="min-h-[38px] px-3 rounded-xl bg-white border border-[#141210]/12 text-[#6F675E] cursor-pointer"
                 >
                   Odustani
                 </button>
@@ -2091,14 +1993,14 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
             </div>
           )}
 
-          <div className="pt-3 border-t border-[#221F1D]/8 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="pt-3 border-t border-[#141210]/10 flex flex-wrap items-center justify-between gap-2.5">
             <button
               type="button"
               onClick={async () => {
                 await seedStarterSalon();
                 onNotify('Početni cjenovnik i radno vrijeme su učitani.');
               }}
-              className="text-xs font-medium text-[#57514C] underline hover:text-[#221F1D] cursor-pointer"
+              className="text-xs font-medium text-[#4D463F] underline hover:text-[#141210] cursor-pointer"
             >
               Učitaj početni cjenovnik i raspored (Dragana)
             </button>
@@ -2109,12 +2011,241 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
                 await seedSampleRecords();
                 onNotify('Probni klijenti, materijali i termini su dodani.');
               }}
-              className="text-xs font-medium text-[#7D5B22] underline hover:text-[#221F1D] cursor-pointer"
+              className="text-xs font-medium text-[#7A5A1B] underline hover:text-[#141210] cursor-pointer"
             >
               Dodaj probne termine i klijentice
             </button>
           </div>
         </div>
+
+        {/* Password-Protected Cleanup of Appointments & Customers */}
+        {isOwner && (
+          <div className="rounded-2xl bg-white border border-[#141210]/10 p-5 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-xl font-semibold text-[#141210] flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-[#B5892F] shrink-0" />
+                  <span>Upravljanje i brisanje unosa (zaštićeno lozinkom)</span>
+                </h2>
+                <p className="text-xs text-[#6F675E] mt-0.5">
+                  Za čišćenje probnih termina i klijentica ili brisanje u vanrednim okolnostima.
+                  Potvrđuje se lozinkom vašeg naloga.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center p-1 bg-[#FAF8F4] rounded-xl border border-[#141210]/10">
+                <button
+                  type="button"
+                  onClick={() => setCleanupTab('termini')}
+                  className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    cleanupTab === 'termini'
+                      ? 'bg-[#141210] text-[#E4C67D]'
+                      : 'text-[#6F675E] hover:text-[#141210]'
+                  }`}
+                >
+                  Termini ({appointments.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCleanupTab('klijentice')}
+                  className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    cleanupTab === 'klijentice'
+                      ? 'bg-[#141210] text-[#E4C67D]'
+                      : 'text-[#6F675E] hover:text-[#141210]'
+                  }`}
+                >
+                  Klijentice ({customers.length})
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {cleanupTab === 'termini' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedAptIds(
+                          selectedAptIds.length === appointments.length
+                            ? []
+                            : appointments.map((a) => a.id)
+                        )
+                      }
+                      className="min-h-[38px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs font-medium text-[#141210] whitespace-nowrap cursor-pointer"
+                    >
+                      {selectedAptIds.length === appointments.length && appointments.length > 0
+                        ? 'Poništi izbor'
+                        : 'Označi sve'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={selectedAptIds.length === 0}
+                      onClick={() => setShowCleanupPasswordModal(true)}
+                      className="min-h-[38px] px-3.5 rounded-xl bg-[#141210] border border-[#C59B43]/55 text-[#FAF8F4] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap disabled:opacity-40 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 text-[#E4C67D] shrink-0" />
+                      <span>Obriši označeno ({selectedAptIds.length})</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedCustIds(
+                          selectedCustIds.length === customers.length
+                            ? []
+                            : customers.map((c) => c.id)
+                        )
+                      }
+                      className="min-h-[38px] px-3 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs font-medium text-[#141210] whitespace-nowrap cursor-pointer"
+                    >
+                      {selectedCustIds.length === customers.length && customers.length > 0
+                        ? 'Poništi izbor'
+                        : 'Označi sve'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={selectedCustIds.length === 0}
+                      onClick={() => setShowCleanupPasswordModal(true)}
+                      className="min-h-[38px] px-3.5 rounded-xl bg-[#141210] border border-[#C59B43]/55 text-[#FAF8F4] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap disabled:opacity-40 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 text-[#E4C67D] shrink-0" />
+                      <span>Obriši označeno ({selectedCustIds.length})</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {cleanupTab === 'termini' ? (
+              appointments.length === 0 ? (
+                <p className="text-xs text-[#6F675E] py-2">Nema unijetih termina.</p>
+              ) : (
+                <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
+                  {[...appointments]
+                    .sort((a, b) =>
+                      a.date !== b.date
+                        ? b.date.localeCompare(a.date)
+                        : b.startTime.localeCompare(a.startTime)
+                    )
+                    .map((apt) => {
+                      const checked = selectedAptIds.includes(apt.id);
+                      return (
+                        <button
+                          key={apt.id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedAptIds((prev) =>
+                              prev.includes(apt.id)
+                                ? prev.filter((id) => id !== apt.id)
+                                : [...prev, apt.id]
+                            )
+                          }
+                          className={`w-full min-h-[44px] px-3 py-2 rounded-xl border text-left flex items-center gap-3 transition-colors cursor-pointer ${
+                            checked
+                              ? 'bg-[#F7F1E4] border-[#C59B43]'
+                              : 'bg-[#FAF8F4] border-[#141210]/10 hover:bg-[#F7F1E4]/50'
+                          }`}
+                        >
+                          {checked ? (
+                            <CheckSquare className="w-4 h-4 text-[#B5892F] shrink-0" />
+                          ) : (
+                            <Square className="w-4 h-4 text-[#6F675E] shrink-0" />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs sm:text-sm font-semibold text-[#141210] truncate">
+                              {apt.customerName} · {apt.serviceName}
+                            </p>
+                            <p className="text-[11px] text-[#6F675E] tabular-nums">
+                              {formatDateDMY(apt.date)} u {apt.startTime} · {apt.employeeName}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                </div>
+              )
+            ) : customers.length === 0 ? (
+              <p className="text-xs text-[#6F675E] py-2">Nema unijetih klijentica.</p>
+            ) : (
+              <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
+                {[...customers]
+                  .sort((a, b) => a.firstName.localeCompare(b.firstName))
+                  .map((c) => {
+                    const checked = selectedCustIds.includes(c.id);
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() =>
+                          setSelectedCustIds((prev) =>
+                            prev.includes(c.id)
+                              ? prev.filter((id) => id !== c.id)
+                              : [...prev, c.id]
+                          )
+                        }
+                        className={`w-full min-h-[44px] px-3 py-2 rounded-xl border text-left flex items-center gap-3 transition-colors cursor-pointer ${
+                          checked
+                            ? 'bg-[#F7F1E4] border-[#C59B43]'
+                            : 'bg-[#FAF8F4] border-[#141210]/10 hover:bg-[#F7F1E4]/50'
+                        }`}
+                      >
+                        {checked ? (
+                          <CheckSquare className="w-4 h-4 text-[#B5892F] shrink-0" />
+                        ) : (
+                          <Square className="w-4 h-4 text-[#6F675E] shrink-0" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs sm:text-sm font-semibold text-[#141210] truncate">
+                            {c.firstName} {c.lastName}
+                          </p>
+                          <p className="text-[11px] text-[#6F675E] tabular-nums">
+                            {c.phone} · {c.loyaltyPoints || 0} bod. lojalnosti
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+              </div>
+            )}
+          </div>
+        )}
+
+        <PasswordConfirmModal
+          isOpen={showCleanupPasswordModal}
+          title={
+            cleanupTab === 'termini'
+              ? `Trajno obriši termine (${selectedAptIds.length})?`
+              : `Trajno obriši klijentice (${selectedCustIds.length})?`
+          }
+          description={
+            cleanupTab === 'termini'
+              ? 'Odabrani termini će biti trajno uklonjeni iz baze.'
+              : 'Odabrane klijentice će biti trajno uklonjene iz baze.'
+          }
+          confirmLabel="Potvrdi i obriši"
+          extraCheckboxLabel={
+            cleanupTab === 'klijentice'
+              ? 'Obriši i sve termine povezanih klijentica'
+              : undefined
+          }
+          onClose={() => setShowCleanupPasswordModal(false)}
+          onConfirmed={async ({ extraChecked }) => {
+            if (cleanupTab === 'termini') {
+              const count = selectedAptIds.length;
+              await deleteAppointmentsBatch(selectedAptIds);
+              setSelectedAptIds([]);
+              onNotify(`Trajno obrisano ${count} termina.`);
+            } else {
+              const count = selectedCustIds.length;
+              await deleteCustomersBatch(selectedCustIds, extraChecked);
+              setSelectedCustIds([]);
+              onNotify(`Trajno obrisano ${count} klijentica.`);
+            }
+          }}
+        />
       </div>
     );
   }
@@ -2128,13 +2259,13 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
           'Aktivna PWA aplikacija sa Cloud Firestore sinhronizacijom + Gradle skelet'
         )}
 
-        <div className="rounded-2xl bg-white border border-[#221F1D]/8 p-5 space-y-3 text-sm text-[#221F1D]">
+        <div className="rounded-2xl bg-white border border-[#141210]/10 p-5 space-y-3 text-sm text-[#141210]">
           <p>
             Aplikacija u ovom okruženju radi kao instalabilna{' '}
             <strong>Progressive Web App (PWA)</strong> povezana direktno na besplatni Firebase
             Spark plan (zaštićeni Cloud Firestore u realnom vremenu i offline keširanje).
           </p>
-          <p className="text-xs text-[#57514C]">
+          <p className="text-xs text-[#4D463F]">
             Direktorij <strong>android-app/</strong> trenutno sadrži početne Gradle, Manifest i{' '}
             <code>firestore.rules</code> konfiguracione datoteke bez nativnog Kotlin koda.
             Lokalne obavijesti u pozadini dok je ekran zaključan zahtijevaju nativnu Android
@@ -2154,17 +2285,17 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
   }> = [
     {
       key: 'finansije',
-      title: 'Finansije i dugovanja',
-      desc: `Danas naplaćeno ${formatBam(analytics.todayRevenue)} · Dugovanja ${formatBam(
-        analytics.totalDebtBam
+      title: 'Promet i finansije',
+      desc: `Danas ${formatBam(analytics.todayRevenue)} · Ovaj mjesec ${formatBam(
+        analytics.monthlyRevenue
       )}`,
-      icon: <CreditCard className="w-5 h-5 text-[#C4797F]" />,
+      icon: <CreditCard className="w-5 h-5 text-[#B5892F]" />,
     },
     {
       key: 'analitika',
       title: 'Statistika poslovanja',
       desc: `Ovaj mjesec ${formatBam(analytics.monthlyRevenue)} (${analytics.monthlyCount} termina)`,
-      icon: <BarChart3 className="w-5 h-5 text-[#B5915B]" />,
+      icon: <BarChart3 className="w-5 h-5 text-[#141210]" />,
     },
     {
       key: 'lojalnost',
@@ -2172,52 +2303,52 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
       desc: loyaltyCfg.enabled
         ? `Prag ${loyaltyCfg.rewardThresholdPoints} bodova (${loyaltyCfg.rewardDiscountPercent}% popusta)`
         : 'Trenutno isključen',
-      icon: <Award className="w-5 h-5 text-[#C4797F]" />,
+      icon: <Award className="w-5 h-5 text-[#B5892F]" />,
     },
     {
       key: 'usluge',
       title: 'Usluge i cjenovnik',
       desc: `${services.length} usluga (Balayage, AirTouch, Olaplex, Keratin...)`,
-      icon: <Scissors className="w-5 h-5 text-[#B5915B]" />,
+      icon: <Scissors className="w-5 h-5 text-[#141210]" />,
     },
     {
       key: 'osoblje',
       title: 'Zaposlene i radni rasporedi',
-      desc: `${employees.filter((e) => e.active).length} aktivnih · smjene i pauze`,
-      icon: <Users className="w-5 h-5 text-[#C4797F]" />,
+      desc: `${employees.filter((e) => e.active).length} aktivnih · radno vrijeme`,
+      icon: <Users className="w-5 h-5 text-[#B5892F]" />,
     },
     {
       key: 'materijali',
       title: 'Zalihe boja i materijala',
       desc: `${materials.length} artikala u evidenciji`,
-      icon: <Package className="w-5 h-5 text-[#B5915B]" />,
+      icon: <Package className="w-5 h-5 text-[#141210]" />,
     },
     {
       key: 'postavke',
-      title: 'Postavke, pauze i sigurnosne kopije',
-      desc: 'Podsjetnici, radno vrijeme, 7 CSV izvoza i JSON uvoz',
-      icon: <Bell className="w-5 h-5 text-[#C4797F]" />,
+      title: 'Postavke i sigurnosne kopije',
+      desc: 'Podsjetnici, radno vrijeme, CSV izvozi i JSON uvoz',
+      icon: <Bell className="w-5 h-5 text-[#B5892F]" />,
     },
     {
       key: 'android',
       title: 'PWA instalacija i Android informacije',
       desc: 'Detalji sinhronizacije i nativnih ograničenja',
-      icon: <Smartphone className="w-5 h-5 text-[#221F1D]" />,
+      icon: <Smartphone className="w-5 h-5 text-[#141210]" />,
     },
   ];
 
   return (
     <div className="space-y-5 pb-24 lg:pb-10">
-      <div className="rounded-3xl bg-white border border-[#221F1D]/8 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="rounded-3xl bg-white border border-[#C59B43]/30 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#221F1D]">
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#141210]">
             Više opcija i postavke
           </h1>
-          <p className="text-sm text-[#6E655F] truncate">
+          <p className="text-sm text-[#6F675E] truncate">
             {settings.salonName} · {settings.address}
           </p>
           {firebaseUser && (
-            <p className="text-xs text-[#7D5B22] mt-1 truncate">
+            <p className="text-xs text-[#7A5A1B] mt-1 truncate">
               Prijavljena sesija: {firebaseUser.email || 'Vlasnica salona'} ·{' '}
               {isOnline ? 'Firebase sinhronizacija aktivna' : 'Offline keš'}
             </p>
@@ -2229,21 +2360,21 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
             <button
               type="button"
               onClick={install}
-              className="min-h-[44px] px-4 rounded-xl bg-[#C4797F] text-white text-sm font-semibold flex items-center gap-2 cursor-pointer"
+              className="min-h-[44px] px-4 rounded-xl bg-[#141210] border border-[#C59B43]/55 text-[#FAF8F4] text-sm font-semibold flex items-center gap-2 cursor-pointer"
             >
-              <Smartphone className="w-4 h-4" />
+              <Smartphone className="w-4 h-4 text-[#E4C67D]" />
               Instaliraj aplikaciju
             </button>
           )}
           {!isInstalled && !isInstallable && isIOS && (
-            <p className="text-xs text-[#6E655F] bg-[#FAF7F2] px-3 py-2 rounded-xl">
+            <p className="text-xs text-[#6F675E] bg-[#FAF8F4] px-3 py-2 rounded-xl">
               Za instalaciju na iPhone: Share → Add to Home Screen
             </p>
           )}
           <button
             type="button"
             onClick={() => void signOutSalon()}
-            className="min-h-[44px] px-4 rounded-xl bg-[#FAF7F2] border border-[#221F1D]/12 text-xs font-semibold text-[#57514C] hover:text-[#221F1D] cursor-pointer"
+            className="min-h-[44px] px-4 rounded-xl bg-[#FAF8F4] border border-[#141210]/12 text-xs font-semibold text-[#4D463F] hover:text-[#141210] cursor-pointer"
           >
             Odjavi se
           </button>
@@ -2257,26 +2388,26 @@ export const MoreScreen: React.FC<MoreScreenProps> = ({
             key={item.key}
             type="button"
             onClick={() => onChangeSection(item.key)}
-            className="w-full text-left rounded-2xl bg-white border border-[#221F1D]/8 p-4 hover:border-[#C4797F]/60 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+            className="w-full text-left rounded-2xl bg-white border border-[#141210]/10 p-4 hover:border-[#C59B43] transition-colors flex items-center justify-between gap-3 cursor-pointer"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-11 h-11 rounded-2xl bg-[#FAF7F2] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-2xl bg-[#F7F1E4] border border-[#DEC68E]/60 flex items-center justify-center shrink-0">
                 {item.icon}
               </div>
               <div className="min-w-0">
-                <h2 className="text-sm sm:text-base font-semibold text-[#221F1D] truncate">
+                <h2 className="text-sm sm:text-base font-semibold text-[#141210] truncate">
                   {item.title}
                 </h2>
-                <p className="text-xs text-[#6E655F] truncate mt-0.5">{item.desc}</p>
+                <p className="text-xs text-[#6F675E] truncate mt-0.5">{item.desc}</p>
               </div>
             </div>
-            <ChevronRight className="w-5 h-5 text-[#6E655F] shrink-0" />
+            <ChevronRight className="w-5 h-5 text-[#6F675E] shrink-0" />
           </button>
         ))}
       </div>
 
-      <div className="flex items-center justify-center gap-2 text-xs text-[#6E655F] pt-2">
-        <Clock className="w-3.5 h-3.5" />
+      <div className="flex items-center justify-center gap-2 text-xs text-[#6F675E] pt-2">
+        <Clock className="w-3.5 h-3.5 text-[#B5892F]" />
         <span>24h format vremena · Valuta KM (BAM) · Besplatna Firebase Spark sinhronizacija</span>
       </div>
     </div>

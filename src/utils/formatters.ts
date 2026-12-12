@@ -105,8 +105,14 @@ export function getEffectiveSchedule(
   employee?: Employee
 ): DaySchedule {
   const dow = getDayOfWeek(isoDate);
-  const salonDay = settings.workingHours[dow] ?? { enabled: false, start: '09:00', end: '20:00' };
-  if (!employee) return salonDay;
+  const defaultDay: DaySchedule =
+    dow === 6
+      ? { enabled: true, start: '08:00', end: '16:00' }
+      : { enabled: true, start: '09:00', end: '18:00' };
+  const salonDay = settings.workingHours[dow] ?? defaultDay;
+  if (!employee) {
+    return { enabled: salonDay.enabled, start: salonDay.start, end: salonDay.end };
+  }
   const empDay = employee.schedule[dow] ?? salonDay;
   if (!salonDay.enabled || !empDay.enabled) {
     return { enabled: false, start: empDay.start, end: empDay.end };
@@ -120,8 +126,6 @@ export function getEffectiveSchedule(
     enabled: true,
     start: minutesToTime(start),
     end: minutesToTime(end),
-    breakStart: empDay.breakStart || salonDay.breakStart,
-    breakEnd: empDay.breakEnd || salonDay.breakEnd,
   };
 }
 
@@ -137,31 +141,23 @@ export function isSalonOpenNow(settings: SalonSettings): { open: boolean; detail
   if (nowMin < openMin || nowMin >= closeMin) {
     return { open: false, detail: `Zatvoreno · Radno vrijeme ${sched.start}–${sched.end}` };
   }
-  if (sched.breakStart && sched.breakEnd) {
-    const bStart = timeToMinutes(sched.breakStart);
-    const bEnd = timeToMinutes(sched.breakEnd);
-    if (bStart < bEnd && nowMin >= bStart && nowMin < bEnd) {
-      return { open: false, detail: `Pauza (${sched.breakStart}–${sched.breakEnd})` };
-    }
-  }
-  return { open: true, detail: `Otvoreno do ${sched.end}` };
+  return { open: true, detail: `Otvoreno ${sched.start}–${sched.end}` };
 }
 
 export function isSlotInBreak(
-  startMin: number,
-  durationMinutes: number,
-  schedule: DaySchedule
+  _startMin: number,
+  _durationMinutes: number,
+  _schedule: DaySchedule
 ): boolean {
-  if (!schedule.breakStart || !schedule.breakEnd) return false;
-  const bStart = timeToMinutes(schedule.breakStart);
-  const bEnd = timeToMinutes(schedule.breakEnd);
-  if (bStart >= bEnd) return false;
-  const endMin = startMin + durationMinutes;
-  return startMin < bEnd && endMin > bStart;
+  return false;
 }
 
 export function isActiveAppointment(status: Appointment['status']): boolean {
   return status !== 'otkazano' && status !== 'nije_dosao';
+}
+
+export function isOccupyingSlot(status: Appointment['status']): boolean {
+  return status !== 'otkazano' && status !== 'nije_dosao' && status !== 'zavrseno';
 }
 
 export function getAppointmentServicesLabel(apt: Appointment): string {
@@ -177,23 +173,17 @@ export function getAppointmentFinalAmount(apt: Appointment): number {
   return Math.max(0, (apt.priceBam || 0) - discount);
 }
 
-export function getAppointmentPaymentStatus(apt: Appointment): PaymentStatus {
-  if (apt.paymentStatus) return apt.paymentStatus;
-  if (apt.status === 'zavrseno' && apt.paidAmountBam === undefined) return 'placeno';
-  return 'nije_placeno';
+export function getAppointmentPaymentStatus(_apt: Appointment): PaymentStatus {
+  return 'placeno';
 }
 
 export function getAppointmentPaidAmount(apt: Appointment): number {
-  if (typeof apt.paidAmountBam === 'number') return Math.max(0, apt.paidAmountBam);
-  if (apt.status === 'zavrseno' && !apt.paymentStatus) {
-    return getAppointmentFinalAmount(apt);
-  }
-  return 0;
+  if (!isActiveAppointment(apt.status)) return 0;
+  return getAppointmentFinalAmount(apt);
 }
 
-export function getAppointmentDebtAmount(apt: Appointment): number {
-  if (!isActiveAppointment(apt.status)) return 0;
-  return Math.max(0, getAppointmentFinalAmount(apt) - getAppointmentPaidAmount(apt));
+export function getAppointmentDebtAmount(_apt: Appointment): number {
+  return 0;
 }
 
 export function findNextClientAppointment(
@@ -239,7 +229,7 @@ export function hasAppointmentConflict(
     if (apt.id === candidate.id) continue;
     if (apt.date !== candidate.date) continue;
     if (apt.employeeId !== candidate.employeeId) continue;
-    if (!isActiveAppointment(apt.status)) continue;
+    if (!isOccupyingSlot(apt.status)) continue;
 
     const aptStart = timeToMinutes(apt.startTime);
     const aptEnd = aptStart + apt.durationMinutes;
@@ -267,19 +257,11 @@ export function computeFreeGapsForDay(
   const closeMin = timeToMinutes(schedule.end);
 
   const occupied = appointments
-    .filter((a) => isActiveAppointment(a.status))
+    .filter((a) => isOccupyingSlot(a.status))
     .map((a) => ({
       start: timeToMinutes(a.startTime),
       end: timeToMinutes(a.startTime) + a.durationMinutes,
     }));
-
-  if (schedule.breakStart && schedule.breakEnd) {
-    const bStart = timeToMinutes(schedule.breakStart);
-    const bEnd = timeToMinutes(schedule.breakEnd);
-    if (bStart < bEnd) {
-      occupied.push({ start: bStart, end: bEnd });
-    }
-  }
 
   occupied.sort((a, b) => a.start - b.start);
 
