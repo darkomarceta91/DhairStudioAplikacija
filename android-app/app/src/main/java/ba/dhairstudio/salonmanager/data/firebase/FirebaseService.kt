@@ -4,6 +4,7 @@ import ba.dhairstudio.salonmanager.BuildConfig
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
@@ -62,6 +63,28 @@ class FirebaseService {
             refreshed.getIdToken(true).await()
         }
         refreshed
+    }
+
+    suspend fun verifyActionPassword(password: String): Result<Unit> = runCatching {
+        val user = auth.currentUser ?: error("Nema aktivne prijavljene sesije za provjeru lozinke.")
+        val email = user.email?.takeIf { it.isNotBlank() }
+            ?: error("Nema aktivne e-mail adrese za provjeru lozinke.")
+        if (password.isBlank()) error("Unesite lozinku za potvrdu brisanja.")
+        val cred = EmailAuthProvider.getCredential(email, password)
+        user.reauthenticate(cred).await()
+        Unit
+    }.recoverCatching { err ->
+        val mapped = when {
+            err is FirebaseAuthInvalidCredentialsException -> "Pogrešna lozinka. Pokušajte ponovo."
+            err is FirebaseTooManyRequestsException -> "Previše neuspješnih pokušaja. Sačekajte minut i pokušajte ponovo."
+            err is FirebaseAuthException && err.errorCode in setOf(
+                "ERROR_WRONG_PASSWORD",
+                "ERROR_INVALID_CREDENTIAL",
+                "ERROR_INVALID_LOGIN_CREDENTIALS"
+            ) -> "Pogrešna lozinka. Pokušajte ponovo."
+            else -> err.localizedMessage ?: "Provjera lozinke nije uspjela. Pokušajte ponovo."
+        }
+        throw IllegalStateException(mapped, err)
     }
 
     fun signOut() {

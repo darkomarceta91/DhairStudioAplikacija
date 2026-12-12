@@ -45,9 +45,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private val ColorViber = Color(0xFF7360F2)
-private val ColorWhatsApp = Color(0xFF25D366)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReminderSendModalSheet(
@@ -153,7 +150,8 @@ fun ReminderSendModalSheet(
                         } else {
                             "Slanje poruke klijentici"
                         },
-                        style = MaterialTheme.typography.titleLarge
+                        style = MaterialTheme.typography.titleLarge,
+                        color = SalonCharcoal
                     )
                     Text(
                         text = if (appointment != null) {
@@ -166,15 +164,15 @@ fun ReminderSendModalSheet(
                     )
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Zatvori")
+                    Icon(Icons.Default.Close, contentDescription = "Zatvori", tint = SalonCharcoal)
                 }
             }
 
             if (isAutoReminder) {
                 Surface(
-                    color = SalonAmberSoft,
+                    color = SalonGoldSoft,
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, SalonGold.copy(alpha = 0.45f)),
+                    border = BorderStroke(1.dp, SalonGoldBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -185,7 +183,7 @@ fun ReminderSendModalSheet(
                         Icon(
                             Icons.Default.NotificationsActive,
                             contentDescription = null,
-                            tint = SalonAmberText
+                            tint = SalonGoldButton
                         )
                         Text(
                             text = "Termin uskoro počinje! Odaberite kanal ispod kako biste otvorili pripremljenu poruku i potvrdili slanje.",
@@ -235,23 +233,24 @@ fun ReminderSendModalSheet(
                         Text("Broj telefona", style = MaterialTheme.typography.labelSmall, color = SalonTaupe)
                         Text(
                             text = resolvedPhone.ifBlank { "Broj nije upisan" },
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            color = SalonCharcoal
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (resolvedPhone.isNotBlank()) {
+                        if (resolvedPhone.isNotBlank() && resolvedPhone != "Bez broja") {
                             OutlinedButton(
                                 onClick = { SalonMessaging.launchPhoneDialer(context, resolvedPhone) },
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Icon(Icons.Default.Phone, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Pozovi")
+                                Text("Pozovi", maxLines = 1, softWrap = false)
                             }
                         }
                         OutlinedButton(
                             onClick = {
-                                val combined = if (resolvedPhone.isNotBlank()) {
+                                val combined = if (resolvedPhone.isNotBlank() && resolvedPhone != "Bez broja") {
                                     "$resolvedPhone\n\n$messageBody"
                                 } else {
                                     messageBody
@@ -263,7 +262,7 @@ fun ReminderSendModalSheet(
                         ) {
                             Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Kopiraj")
+                            Text("Kopiraj", maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -280,7 +279,7 @@ fun ReminderSendModalSheet(
             )
 
             Surface(
-                color = SalonCream,
+                color = SalonStoneBg,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -319,27 +318,27 @@ fun ReminderSendModalSheet(
             ) {
                 Button(
                     onClick = { launchChannel(MessagingChannel.VIBER) },
-                    colors = ButtonDefaults.buttonColors(containerColor = ColorViber, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = SalonViberPurple, contentColor = Color.White),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.weight(1f).height(48.dp)
                 ) {
-                    Text("Viber", fontWeight = FontWeight.SemiBold)
+                    Text("Viber", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                 }
                 Button(
                     onClick = { launchChannel(MessagingChannel.WHATSAPP) },
-                    colors = ButtonDefaults.buttonColors(containerColor = ColorWhatsApp, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = SalonWhatsAppGreen, contentColor = Color.White),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.weight(1f).height(48.dp)
                 ) {
-                    Text("WhatsApp", fontWeight = FontWeight.SemiBold)
+                    Text("WhatsApp", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                 }
                 Button(
                     onClick = { launchChannel(MessagingChannel.SMS) },
-                    colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal, contentColor = SalonGoldBright),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.weight(1f).height(48.dp)
                 ) {
-                    Text("SMS", fontWeight = FontWeight.SemiBold)
+                    Text("SMS", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                 }
             }
 
@@ -360,19 +359,20 @@ fun ReminderSendModalSheet(
     unavailableChannelDialog?.let { missing ->
         AlertDialog(
             onDismissRequest = { unavailableChannelDialog = null },
-            title = { Text("${missing.channel.label} nije dostupan") },
-            text = { Text(missing.fallbackMessage) },
+            containerColor = SalonCard,
+            title = { Text("${missing.channel.label} nije dostupan", color = SalonCharcoal) },
+            text = { Text(missing.fallbackMessage, color = SalonBody) },
             confirmButton = {
                 TextButton(onClick = {
                     unavailableChannelDialog = null
                     launchChannel(MessagingChannel.SMS)
                 }) {
-                    Text("Otvori SMS")
+                    Text("Otvori SMS", color = SalonGoldDeep)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { unavailableChannelDialog = null }) {
-                    Text("Zatvori")
+                    Text("Zatvori", color = SalonCharcoal)
                 }
             }
         )
@@ -395,8 +395,7 @@ fun MessagesScreen(
             .filter {
                 it.date >= todayIso &&
                     (it.statusEnum() == AppointmentStatus.ZAKAZANO ||
-                        it.statusEnum() == AppointmentStatus.POTVRDJENO ||
-                        it.statusEnum() == AppointmentStatus.U_TOKU)
+                        it.statusEnum() == AppointmentStatus.POTVRDJENO)
             }
             .sortedWith(compareBy<Appointment>({ it.date }, { it.startTime }))
     }
@@ -439,7 +438,7 @@ fun MessagesScreen(
                 value = search,
                 onValueChange = { search = it },
                 placeholder = { Text("Pretraži po imenu, broju ili usluzi...") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SalonTaupe) },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -462,7 +461,7 @@ fun MessagesScreen(
         Spacer(Modifier.height(8.dp))
 
         LazyColumn(
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize()
         ) {
@@ -502,7 +501,8 @@ fun MessagesScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = apt.customerName.ifBlank { "Klijentica" },
-                                            style = MaterialTheme.typography.titleMedium
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = SalonCharcoal
                                         )
                                         Text(
                                             text = "${SalonFormatters.formatDateDMY(apt.date)} · ${apt.startTime} · ${apt.effectiveServicesLabel()}",
@@ -518,7 +518,7 @@ fun MessagesScreen(
                                         Text(
                                             text = "Evidencija: ${log.statusLabel}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = SalonGold
+                                            color = SalonGoldDeep
                                         )
                                     }
                                 }
@@ -529,20 +529,23 @@ fun MessagesScreen(
                                 ) {
                                     Button(
                                         onClick = { onOpenReminderForAppointment(apt, MessageTemplateType.PODSJETNIK) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = SalonBlush),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = SalonCharcoal,
+                                            contentColor = SalonGoldBright
+                                        ),
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(Icons.Default.Message, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Podsjetnik")
+                                        Text("Podsjetnik", maxLines = 1, softWrap = false)
                                     }
                                     OutlinedButton(
                                         onClick = { onOpenReminderForAppointment(apt, MessageTemplateType.POTVRDA) },
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Text("Potvrda")
+                                        Text("Potvrda", maxLines = 1, softWrap = false)
                                     }
                                 }
                             }
@@ -565,7 +568,7 @@ fun MessagesScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(cust.fullName.ifBlank { "Klijentica" }, style = MaterialTheme.typography.titleMedium)
+                                Text(cust.fullName.ifBlank { "Klijentica" }, style = MaterialTheme.typography.titleMedium, color = SalonCharcoal)
                                 Text(
                                     text = cust.phone.ifBlank { "Broj nije unesen" },
                                     style = MaterialTheme.typography.bodySmall,
@@ -577,14 +580,17 @@ fun MessagesScreen(
                                     onClick = { onOpenMessageForCustomer(cust, MessageTemplateType.NAREDNA_POSJETA) },
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Text("Naredna posjeta")
+                                    Text("Naredna", maxLines = 1, softWrap = false)
                                 }
                                 Button(
                                     onClick = { onOpenMessageForCustomer(cust, MessageTemplateType.ZAHVALNICA) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = SalonCharcoal,
+                                        contentColor = SalonGoldBright
+                                    ),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Text("Poruka")
+                                    Text("Poruka", maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -615,7 +621,7 @@ fun RemindersScreen(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxSize()
@@ -633,7 +639,7 @@ fun RemindersScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = SalonAmberSoft),
+                    colors = CardDefaults.cardColors(containerColor = SalonGoldSoft),
                     border = BorderStroke(1.dp, SalonGold),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -645,11 +651,11 @@ fun RemindersScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Warning, contentDescription = null, tint = SalonAmberText)
+                            Icon(Icons.Default.Warning, contentDescription = null, tint = SalonGoldButton)
                             Text(
                                 "Nedostaju sistemske dozvole za tačne podsjetnike",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = SalonAmberText,
+                                color = SalonGoldDeep,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -663,7 +669,10 @@ fun RemindersScreen(
                                 if (!perms.postNotificationsGranted) {
                                     Button(
                                         onClick = onRequestNotificationPermission,
-                                        colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal)
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = SalonCharcoal,
+                                            contentColor = SalonGoldBright
+                                        )
                                     ) {
                                         Text("Dozvoli obavijesti")
                                     }
@@ -685,7 +694,10 @@ fun RemindersScreen(
                                 onClick = {
                                     context.startActivity(NotificationHelper.buildExactAlarmSettingsIntent(context))
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = SalonBlush)
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = SalonGoldButton,
+                                    contentColor = Color.White
+                                )
                             ) {
                                 Text("Odobri tačne alarme")
                             }
@@ -712,12 +724,12 @@ fun RemindersScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Lokalni podsjetnici na uređaju", style = MaterialTheme.typography.titleMedium)
+                            Text("Lokalni podsjetnici na uređaju", style = MaterialTheme.typography.titleMedium, color = SalonCharcoal)
                             Text(
                                 text = if (state.isOwner) {
                                     "Interval i status se dijele sa PWA postavkama salona."
                                 } else {
-                                    "Aktivni postavke salona (vlasnica uređuje globalne postavke)."
+                                    "Aktivne postavke salona (vlasnica uređuje globalne postavke)."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = SalonTaupe
@@ -725,7 +737,11 @@ fun RemindersScreen(
                         }
                         Switch(
                             checked = state.notificationsEnabled,
-                            onCheckedChange = onToggleNotifications
+                            onCheckedChange = onToggleNotifications,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = SalonGoldButton
+                            )
                         )
                     }
 
@@ -758,17 +774,20 @@ fun RemindersScreen(
                         ) {
                             Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Test obavijest")
+                            Text("Test obavijest", maxLines = 1, softWrap = false)
                         }
                         Button(
                             onClick = onTriggerManualSync,
-                            colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SalonCharcoal,
+                                contentColor = SalonGoldBright
+                            ),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Sinhronizuj")
+                            Text("Sinhronizuj", maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -786,7 +805,7 @@ fun RemindersScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text("Status lokalnog keša i pozadinske sinhronizacije", style = MaterialTheme.typography.titleMedium)
+                    Text("Status lokalnog keša i pozadinske sinhronizacije", style = MaterialTheme.typography.titleMedium, color = SalonCharcoal)
                     val lastSyncText = if (prefs.lastSyncAtMillis > 0L) {
                         timeFormatter.format(Instant.ofEpochMilli(prefs.lastSyncAtMillis))
                     } else {
@@ -795,10 +814,10 @@ fun RemindersScreen(
                     Text("Posljednja sinhronizacija: $lastSyncText", style = MaterialTheme.typography.bodySmall)
                     Text("Status: ${prefs.lastSyncStatus}", style = MaterialTheme.typography.bodySmall, color = SalonGreen)
                     prefs.lastSyncError?.let { err ->
-                        Text("Greška: $err", style = MaterialTheme.typography.bodySmall, color = SalonRedText)
+                        Text("Greška: $err", style = MaterialTheme.typography.bodySmall, color = SalonCharcoal)
                     }
                     Text(
-                        text = "Periodična WorkManager sinhronizacija osvježava termine svakih ~15 min dok postoji mreža, a BootCompletedReceiver obnavlja alarme nakon restarta telefona. Napomena: agresivna ušteda baterije proizvođača (Xiaomi/Huawei/Samsung) može zahtijevati izuzeće za bateriju u Android postavkama.",
+                        text = "Periodična WorkManager sinhronizacija osvježava termine svakih ~15 min dok postoji mreža, a BootCompletedReceiver obnavlja alarme nakon restarta telefona.",
                         style = MaterialTheme.typography.bodySmall,
                         color = SalonTaupe
                     )
@@ -810,6 +829,7 @@ fun RemindersScreen(
             Text(
                 text = "Zakazani lokalni alarmi (${state.scheduledAlarms.size})",
                 style = MaterialTheme.typography.titleMedium,
+                color = SalonCharcoal,
                 modifier = Modifier.padding(top = 4.dp)
             )
         }
@@ -847,7 +867,7 @@ fun RemindersScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(alarm.customerName.ifBlank { "Klijentica" }, style = MaterialTheme.typography.titleMedium)
+                            Text(alarm.customerName.ifBlank { "Klijentica" }, style = MaterialTheme.typography.titleMedium, color = SalonCharcoal)
                             Text(
                                 text = "Termin: ${SalonFormatters.formatDateDMY(alarm.dateIso)} u ${alarm.startTime} · ${alarm.servicesSummary}",
                                 style = MaterialTheme.typography.bodySmall,
@@ -858,7 +878,7 @@ fun RemindersScreen(
                             Text(
                                 text = "Alarm: ${timeFormatter.format(Instant.ofEpochMilli(alarm.triggerAtMillis))}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = SalonBlush,
+                                color = SalonGoldDeep,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -866,7 +886,7 @@ fun RemindersScreen(
                             onClick = { onSendMessageForAppointmentId(alarm.appointmentId) },
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("Poruka")
+                            Text("Poruka", maxLines = 1, softWrap = false)
                         }
                     }
                 }

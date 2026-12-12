@@ -70,13 +70,14 @@ fun PendingProfileScreen(
 
                     if (!errorMessage.isNullOrBlank()) {
                         Surface(
-                            color = SalonRedSoft,
+                            color = SalonStoneBg,
                             shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, SalonCharcoal.copy(alpha = 0.2f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = errorMessage,
-                                color = SalonRedText,
+                                color = SalonCharcoal,
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.padding(12.dp)
                             )
@@ -128,9 +129,10 @@ fun PendingProfileScreen(
                         onClick = onRecheck,
                         enabled = !isBusy,
                         shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, SalonGold.copy(alpha = 0.6f)),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = SalonBlush,
-                            contentColor = Color.White
+                            containerColor = SalonCharcoal,
+                            contentColor = SalonGoldBright
                         ),
                         modifier = Modifier
                             .fillMaxWidth()

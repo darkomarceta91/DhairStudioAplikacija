@@ -13,11 +13,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -53,7 +58,7 @@ fun ServicesScreen(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier
             .fillMaxSize()
@@ -68,9 +73,12 @@ fun ServicesScreen(
                     if (state.isOwner) {
                         Button(
                             onClick = { showCreateDialog = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = SalonBlush),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SalonCharcoal,
+                                contentColor = SalonGoldBright
+                            ),
                             shape = RoundedCornerShape(12.dp)
-                        ) { Text("+ Nova") }
+                        ) { Text("+ Nova", maxLines = 1, softWrap = false) }
                     }
                 }
             )
@@ -109,7 +117,7 @@ fun ServicesScreen(
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (srv.active) SalonCard else SalonCream.copy(alpha = 0.6f)
+                    containerColor = if (srv.active) SalonCard else SalonStoneBg
                 ),
                 border = BorderStroke(1.dp, SalonBorder),
                 modifier = Modifier.fillMaxWidth()
@@ -124,7 +132,7 @@ fun ServicesScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(srv.name, style = MaterialTheme.typography.titleMedium)
+                            Text(srv.name, style = MaterialTheme.typography.titleMedium, color = SalonCharcoal)
                             Text(
                                 text = "${srv.category} · ${SalonFormatters.formatDuration(srv.defaultDurationMinutes)}" +
                                     (srv.recommendedIntervalDays?.takeIf { it > 0 }?.let { " · Ponoviti za $it d." } ?: ""),
@@ -134,13 +142,16 @@ fun ServicesScreen(
                         }
                         Text(
                             text = SalonFormatters.formatBam(srv.defaultPriceBam),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = FontFamily.SansSerif,
+                                fontFeatureSettings = "tnum"
+                            ),
                             fontWeight = FontWeight.Bold,
-                            color = SalonBlush
+                            color = SalonGoldDeep
                         )
                     }
                     srv.description?.takeIf { it.isNotBlank() }?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = SalonCharcoal)
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = SalonBody)
                     }
                     if (state.isOwner) {
                         Row(
@@ -160,7 +171,7 @@ fun ServicesScreen(
                             ) { Text(if (srv.active) "Arhiviraj" else "Aktiviraj") }
                             Spacer(Modifier.weight(1f))
                             IconButton(onClick = { onDeleteService(srv.id) }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Obriši", tint = SalonRedText)
+                                Icon(Icons.Default.Delete, contentDescription = "Obriši", tint = SalonCharcoal)
                             }
                         }
                     }
@@ -214,7 +225,8 @@ private fun ServiceEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Nova usluga" else "Uređivanje usluge") },
+        containerColor = SalonCard,
+        title = { Text(if (initial == null) "Nova usluga" else "Uređivanje usluge", color = SalonCharcoal) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -265,10 +277,10 @@ private fun ServiceEditDialog(
                         )
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal)
+                colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal, contentColor = SalonGoldBright)
             ) { Text("Sačuvaj") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Otkaži") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Otkaži", color = SalonCharcoal) } }
     )
 }
 
@@ -286,7 +298,7 @@ fun EmployeesScreen(
     var showAddDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier
             .fillMaxSize()
@@ -301,9 +313,12 @@ fun EmployeesScreen(
                     if (state.isOwner) {
                         Button(
                             onClick = { showAddDialog = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = SalonBlush),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SalonCharcoal,
+                                contentColor = SalonGoldBright
+                            ),
                             shape = RoundedCornerShape(12.dp)
-                        ) { Text("+ Nova") }
+                        ) { Text("+ Nova", maxLines = 1, softWrap = false) }
                     }
                 }
             )
@@ -327,14 +342,14 @@ fun EmployeesScreen(
                     ) {
                         EmployeeAvatar(employee = emp, size = 50.dp)
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(emp.name, style = MaterialTheme.typography.titleMedium)
+                            Text(emp.name, style = MaterialTheme.typography.titleMedium, color = SalonCharcoal)
                             Text(
                                 text = "${emp.title} · ${if (emp.role == "owner") "Vlasnica" else "Frizerka"}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = SalonTaupe
                             )
                             if (emp.phone.isNotBlank()) {
-                                Text(emp.phone, style = MaterialTheme.typography.labelSmall, color = SalonGold)
+                                Text(emp.phone, style = MaterialTheme.typography.labelSmall, color = SalonGoldDeep)
                             }
                         }
                         if (state.isOwner) {
@@ -342,7 +357,11 @@ fun EmployeesScreen(
                                 checked = emp.active,
                                 onCheckedChange = { active ->
                                     onUpdateEmployeeFields(emp.id, mapOf("active" to active))
-                                }
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = SalonGoldButton
+                                )
                             )
                         }
                     }
@@ -357,12 +376,13 @@ fun EmployeesScreen(
                             val ds = emp.schedule[dow.toString()] ?: SalonFormatters.defaultWorkingHours()[dow.toString()]
                             val dayShort = SalonFormatters.DAY_NAMES_SHORT[dow]
                             Surface(
-                                color = if (ds?.enabled == true) SalonCream else SalonGreySoft,
-                                shape = RoundedCornerShape(8.dp)
+                                color = if (ds?.enabled == true) SalonGoldSoft else SalonGreySoft,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, if (ds?.enabled == true) SalonGoldBorder else SalonBorder)
                             ) {
                                 Text(
                                     text = if (ds?.enabled == true) "$dayShort ${ds.start}-${ds.end}" else "$dayShort slobodan",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                     color = if (ds?.enabled == true) SalonCharcoal else SalonTaupe,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
@@ -376,7 +396,7 @@ fun EmployeesScreen(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Uredi smjene i pauze (Pon–Ned)")
+                            Text("Uredi radno vrijeme (Pon–Ned)")
                         }
                     }
                 }
@@ -419,7 +439,8 @@ private fun AddEmployeeDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nova zaposlena") },
+        containerColor = SalonCard,
+        title = { Text("Nova zaposlena", color = SalonCharcoal) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Ime i prezime *") })
@@ -447,10 +468,10 @@ private fun AddEmployeeDialog(
                         )
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal)
+                colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal, contentColor = SalonGoldBright)
             ) { Text("Sačuvaj") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Otkaži") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Otkaži", color = SalonCharcoal) } }
     )
 }
 
@@ -465,14 +486,16 @@ fun ScheduleEditorDialog(
         mutableStateOf(
             SalonFormatters.WEEKDAYS_MON_TO_SUN.associate { dow ->
                 val key = dow.toString()
-                key to (initialSchedule[key] ?: SalonFormatters.defaultWorkingHours()[key]!!)
+                val existing = initialSchedule[key] ?: SalonFormatters.defaultWorkingHours()[key]!!
+                key to existing.copy(breakStart = null, breakEnd = null)
             }
         )
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        containerColor = SalonCard,
+        title = { Text(title, color = SalonCharcoal) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -481,54 +504,47 @@ fun ScheduleEditorDialog(
                 SalonFormatters.WEEKDAYS_MON_TO_SUN.forEach { dow ->
                     val key = dow.toString()
                     val ds = workingMap[key] ?: DaySchedule()
-                    Surface(color = SalonCream, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        color = SalonStoneBg,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SalonBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(SalonFormatters.DAY_NAMES_FULL[dow], style = MaterialTheme.typography.titleSmall)
+                                Text(SalonFormatters.DAY_NAMES_FULL[dow], style = MaterialTheme.typography.titleSmall, color = SalonCharcoal)
                                 Switch(
                                     checked = ds.enabled,
                                     onCheckedChange = { en ->
-                                        workingMap = workingMap + (key to ds.copy(enabled = en))
-                                    }
+                                        workingMap = workingMap + (key to ds.copy(enabled = en, breakStart = null, breakEnd = null))
+                                    },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = SalonGoldButton
+                                    )
                                 )
                             }
                             if (ds.enabled) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     OutlinedTextField(
                                         value = ds.start,
-                                        onValueChange = { v -> workingMap = workingMap + (key to ds.copy(start = v)) },
+                                        onValueChange = { v ->
+                                            workingMap = workingMap + (key to ds.copy(start = v, breakStart = null, breakEnd = null))
+                                        },
                                         label = { Text("Od") },
                                         singleLine = true,
                                         modifier = Modifier.weight(1f)
                                     )
                                     OutlinedTextField(
                                         value = ds.end,
-                                        onValueChange = { v -> workingMap = workingMap + (key to ds.copy(end = v)) },
+                                        onValueChange = { v ->
+                                            workingMap = workingMap + (key to ds.copy(end = v, breakStart = null, breakEnd = null))
+                                        },
                                         label = { Text("Do") },
-                                        singleLine = true,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    OutlinedTextField(
-                                        value = ds.breakStart.orEmpty(),
-                                        onValueChange = { v ->
-                                            workingMap = workingMap + (key to ds.copy(breakStart = v.takeIf { it.isNotBlank() }))
-                                        },
-                                        label = { Text("Pauza od") },
-                                        singleLine = true,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    OutlinedTextField(
-                                        value = ds.breakEnd.orEmpty(),
-                                        onValueChange = { v ->
-                                            workingMap = workingMap + (key to ds.copy(breakEnd = v.takeIf { it.isNotBlank() }))
-                                        },
-                                        label = { Text("Pauza do") },
                                         singleLine = true,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -542,10 +558,10 @@ fun ScheduleEditorDialog(
         confirmButton = {
             Button(
                 onClick = { onSave(workingMap) },
-                colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal)
+                colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal, contentColor = SalonGoldBright)
             ) { Text("Sačuvaj") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Otkaži") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Otkaži", color = SalonCharcoal) } }
     )
 }
 
@@ -579,7 +595,7 @@ fun MaterialsScreen(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier
             .fillMaxSize()
@@ -594,9 +610,12 @@ fun MaterialsScreen(
                     if (state.isOwner) {
                         Button(
                             onClick = { showAddDialog = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = SalonBlush),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SalonCharcoal,
+                                contentColor = SalonGoldBright
+                            ),
                             shape = RoundedCornerShape(12.dp)
-                        ) { Text("+ Artikal") }
+                        ) { Text("+ Artikal", maxLines = 1, softWrap = false) }
                     }
                 }
             )
@@ -637,8 +656,8 @@ fun MaterialsScreen(
             val isLow = mat.quantity <= mat.minThreshold
             Card(
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = if (isLow) SalonRedSoft.copy(alpha = 0.45f) else SalonCard),
-                border = BorderStroke(1.dp, if (isLow) SalonRedText.copy(alpha = 0.4f) else SalonBorder),
+                colors = CardDefaults.cardColors(containerColor = if (isLow) SalonGoldSoft else SalonCard),
+                border = BorderStroke(if (isLow) 1.5.dp else 1.dp, if (isLow) SalonGold else SalonBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -648,7 +667,11 @@ fun MaterialsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("${mat.name}${if (mat.brand.isNotBlank()) " · ${mat.brand}" else ""}", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "${mat.name}${if (mat.brand.isNotBlank()) " · ${mat.brand}" else ""}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SalonCharcoal
+                            )
                             Text(
                                 text = "${mat.category} · Min. prag: ${mat.minThreshold} ${mat.unit}",
                                 style = MaterialTheme.typography.bodySmall,
@@ -658,18 +681,18 @@ fun MaterialsScreen(
                                 Text(
                                     text = "Trošak nabavke: ${SalonFormatters.formatBam(cost)}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = SalonGold
+                                    color = SalonGoldDeep
                                 )
                             }
                         }
                         Surface(
-                            color = if (isLow) SalonRedSoft else SalonGreenSoft,
+                            color = if (isLow) SalonGoldButton else SalonGreenSoft,
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Text(
                                 text = "${mat.quantity} ${mat.unit}",
-                                color = if (isLow) SalonRedText else SalonGreen,
-                                style = MaterialTheme.typography.titleSmall,
+                                color = if (isLow) Color.White else SalonGreen,
+                                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
@@ -698,12 +721,15 @@ fun MaterialsScreen(
                         if (state.isOwner) {
                             Button(
                                 onClick = { restockingItem = mat },
-                                colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = SalonCharcoal,
+                                    contentColor = SalonGoldBright
+                                ),
                                 shape = RoundedCornerShape(10.dp)
                             ) { Text("Nabavka") }
                             Spacer(Modifier.weight(1f))
                             IconButton(onClick = { onDeleteMaterial(mat.id) }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Obriši", tint = SalonRedText)
+                                Icon(Icons.Default.Delete, contentDescription = "Obriši", tint = SalonCharcoal)
                             }
                         }
                     }
@@ -749,7 +775,8 @@ private fun AddMaterialDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Novi artikal zaliha") },
+        containerColor = SalonCard,
+        title = { Text("Novi artikal zaliha", color = SalonCharcoal) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -809,10 +836,10 @@ private fun AddMaterialDialog(
                         )
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal)
+                colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal, contentColor = SalonGoldBright)
             ) { Text("Sačuvaj") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Otkaži") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Otkaži", color = SalonCharcoal) } }
     )
 }
 
@@ -827,7 +854,8 @@ private fun RestockMaterialDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nabavka: ${material.name}") },
+        containerColor = SalonCard,
+        title = { Text("Nabavka: ${material.name}", color = SalonCharcoal) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -853,23 +881,20 @@ private fun RestockMaterialDialog(
                         onConfirm(qty, cost)
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal)
+                colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal, contentColor = SalonGoldBright)
             ) { Text("Evidentiraj nabavku") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Otkaži") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Otkaži", color = SalonCharcoal) } }
     )
 }
 
-// ── 8. Statistika & Dugovanja ────────────────────────────────────────────────────────────────
+// ── 8. Promet i Statistika (bez dugovanja) ───────────────────────────────────────────────────
 
 @Composable
 fun AnalyticsFinanceScreen(
     state: SalonUiState,
     todayIso: String,
-    focusDebtsFirst: Boolean = false,
-    onBack: () -> Unit,
-    onSelectAppointment: (Appointment) -> Unit,
-    onQuickCashDebtSettle: (Appointment) -> Unit
+    onBack: () -> Unit
 ) {
     var period by remember { mutableStateOf("month") } // day | week | month | year | all
 
@@ -894,39 +919,10 @@ fun AnalyticsFinanceScreen(
         periodApts.count { it.statusEnum() == AppointmentStatus.OTKAZANO || it.statusEnum() == AppointmentStatus.NIJE_DOSAO }
     }
 
-    val realizedRevenue = remember(finished) { finished.sumOf { it.effectivePaidAmountBam() } }
+    val realizedRevenue = remember(finished) { finished.sumOf { it.effectiveFinalAmountBam() } }
     val totalDiscounts = remember(finished) { finished.sumOf { it.discountBam } }
     val avgBill = if (finished.isNotEmpty()) realizedRevenue / finished.size else 0.0
     val uniqueClients = remember(finished) { finished.map { it.customerId }.distinct().size }
-
-    var cashTotal = 0.0
-    var cardTotal = 0.0
-    var otherTotal = 0.0
-    for (apt in finished) {
-        if (apt.payments.isNotEmpty()) {
-            for (p in apt.payments) {
-                when (p.methodEnum()) {
-                    PaymentMethod.GOTOVINA -> cashTotal += p.amountBam
-                    PaymentMethod.KARTICA -> cardTotal += p.amountBam
-                    PaymentMethod.DRUGO -> otherTotal += p.amountBam
-                }
-            }
-        } else {
-            val paid = apt.effectivePaidAmountBam()
-            when (PaymentMethod.fromWire(apt.paymentMethod)) {
-                PaymentMethod.GOTOVINA -> cashTotal += paid
-                PaymentMethod.KARTICA -> cardTotal += paid
-                PaymentMethod.DRUGO -> otherTotal += paid
-            }
-        }
-    }
-
-    val allDebts = remember(state.appointments) {
-        state.appointments
-            .filter { it.statusEnum() == AppointmentStatus.ZAVRSENO && it.effectiveDebtAmountBam() > 0.0 }
-            .sortedByDescending { it.date }
-    }
-    val totalDebt = remember(allDebts) { allDebts.sumOf { it.effectiveDebtAmountBam() } }
 
     val inventorySpend = remember(state.materials, periodRange) {
         state.materials
@@ -956,13 +952,13 @@ fun AnalyticsFinanceScreen(
         for (apt in finished) {
             val name = apt.employeeName.ifBlank { "Osoblje" }
             val cur = stats[name] ?: (0 to 0.0)
-            stats[name] = (cur.first + 1) to (cur.second + apt.effectivePaidAmountBam())
+            stats[name] = (cur.first + 1) to (cur.second + apt.effectiveFinalAmountBam())
         }
         stats.entries.sortedByDescending { it.value.second }
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxSize()
@@ -970,59 +966,10 @@ fun AnalyticsFinanceScreen(
     ) {
         item {
             ModuleHeaderBar(
-                title = if (focusDebtsFirst) "Finansije i dugovanja" else "Statistika salona",
-                subtitle = "Naplaćeni promet, dugovanja klijentica i učinak tima",
+                title = "Promet i statistika",
+                subtitle = "Ostvareni promet salona, najtraženije usluge i učinak tima",
                 onBack = onBack
             )
-        }
-
-        if (focusDebtsFirst && allDebts.isNotEmpty()) {
-            item {
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = SalonAmberSoft),
-                    border = BorderStroke(1.dp, SalonGold),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "Otvorena dugovanja (${allDebts.size}) · Ukupno ${SalonFormatters.formatBam(totalDebt)}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = SalonAmberText
-                        )
-                        allDebts.forEach { apt ->
-                            val debt = apt.effectiveDebtAmountBam()
-                            Surface(
-                                color = SalonCard,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onSelectAppointment(apt) }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(apt.customerName, style = MaterialTheme.typography.titleSmall)
-                                        Text(
-                                            "${SalonFormatters.formatDateDMY(apt.date)} · Dug: ${SalonFormatters.formatBam(debt)}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = SalonRedText
-                                        )
-                                    }
-                                    Button(
-                                        onClick = { onQuickCashDebtSettle(apt) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal),
-                                        shape = RoundedCornerShape(10.dp)
-                                    ) { Text("Naplati") }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
 
         item {
@@ -1048,16 +995,23 @@ fun AnalyticsFinanceScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     KpiMetricCard(
-                        title = "Realizovani promet",
+                        title = "Ostvareni promet",
                         value = SalonFormatters.formatBam(realizedRevenue),
                         subtitle = "${finished.size} završenih termina",
-                        accentColor = SalonGreen,
+                        containerColor = SalonCharcoal,
+                        titleColor = SalonGoldBright,
+                        accentColor = Color.White,
+                        borderColor = SalonGold.copy(alpha = 0.45f),
                         modifier = Modifier.weight(1f)
                     )
                     KpiMetricCard(
-                        title = "Prosječan račun",
+                        title = "Prosječan termin",
                         value = SalonFormatters.formatBam(avgBill),
                         subtitle = "Popusti: ${SalonFormatters.formatBam(totalDiscounts)}",
+                        containerColor = SalonGoldSoft,
+                        titleColor = SalonGoldDeep,
+                        accentColor = SalonCharcoal,
+                        borderColor = SalonGoldBorder,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1065,13 +1019,13 @@ fun AnalyticsFinanceScreen(
                     KpiMetricCard(
                         title = "Jedinstvenih klijentica",
                         value = uniqueClients.toString(),
-                        accentColor = SalonBlush,
+                        accentColor = SalonCharcoal,
                         modifier = Modifier.weight(1f)
                     )
                     KpiMetricCard(
                         title = "Otkazano / Nije došlo",
                         value = canceledOrNoShow.toString(),
-                        accentColor = SalonRedText,
+                        accentColor = SalonTaupe,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1086,50 +1040,21 @@ fun AnalyticsFinanceScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Struktura naplate i nabavke", style = MaterialTheme.typography.titleMedium)
-                    Text("Gotovina: ${SalonFormatters.formatBam(cashTotal)}", style = MaterialTheme.typography.bodyMedium)
-                    Text("Kartica: ${SalonFormatters.formatBam(cardTotal)}", style = MaterialTheme.typography.bodyMedium)
-                    Text("Drugo: ${SalonFormatters.formatBam(otherTotal)}", style = MaterialTheme.typography.bodyMedium)
-                    HorizontalDivider(color = SalonBorder, modifier = Modifier.padding(vertical = 4.dp))
+                    Text("Troškovi materijala u periodu", style = MaterialTheme.typography.titleMedium, color = SalonCharcoal)
                     Text(
-                        "Evidentirani troškovi nabavke materijala (odvojeno od prometa): ${SalonFormatters.formatBam(inventorySpend)}",
+                        text = SalonFormatters.formatBam(inventorySpend),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = FontFamily.SansSerif,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = SalonGoldDeep
+                    )
+                    Text(
+                        "Evidentirane nabavke preparata i boja odvojeno od ostvarenog prometa.",
                         style = MaterialTheme.typography.bodySmall,
                         color = SalonTaupe
                     )
-                }
-            }
-        }
-
-        if (!focusDebtsFirst && allDebts.isNotEmpty()) {
-            item {
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = SalonAmberSoft),
-                    border = BorderStroke(1.dp, SalonGold),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "Otvorena dugovanja (${allDebts.size}) · ${SalonFormatters.formatBam(totalDebt)}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = SalonAmberText
-                        )
-                        allDebts.forEach { apt ->
-                            val debt = apt.effectiveDebtAmountBam()
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onSelectAppointment(apt) },
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("${apt.customerName} (${SalonFormatters.formatDateDMY(apt.date)})", modifier = Modifier.weight(1f))
-                                Text(SalonFormatters.formatBam(debt), color = SalonRedText, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.width(8.dp))
-                                TextButton(onClick = { onQuickCashDebtSettle(apt) }) { Text("Naplati") }
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -1142,12 +1067,20 @@ fun AnalyticsFinanceScreen(
                     border = BorderStroke(1.dp, SalonBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Najtraženije usluge", style = MaterialTheme.typography.titleMedium)
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Najtraženije usluge", style = MaterialTheme.typography.titleMedium, color = SalonCharcoal)
                         topServices.forEach { (name, pair) ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("$name (${pair.first}x)", modifier = Modifier.weight(1f))
-                                Text(SalonFormatters.formatBam(pair.second), fontWeight = FontWeight.SemiBold)
+                                Text("$name (${pair.first}x)", modifier = Modifier.weight(1f), color = SalonBody)
+                                Text(
+                                    text = SalonFormatters.formatBam(pair.second),
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontFamily = FontFamily.SansSerif,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = SalonGoldDeep
+                                )
                             }
                         }
                     }
@@ -1163,12 +1096,20 @@ fun AnalyticsFinanceScreen(
                     border = BorderStroke(1.dp, SalonBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Učinak po frizerkama", style = MaterialTheme.typography.titleMedium)
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Učinak po frizerkama", style = MaterialTheme.typography.titleMedium, color = SalonCharcoal)
                         topEmployees.forEach { (name, pair) ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("$name (${pair.first} termina)", modifier = Modifier.weight(1f))
-                                Text(SalonFormatters.formatBam(pair.second), fontWeight = FontWeight.SemiBold, color = SalonBlush)
+                                Text("$name (${pair.first} termina)", modifier = Modifier.weight(1f), color = SalonBody)
+                                Text(
+                                    text = SalonFormatters.formatBam(pair.second),
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontFamily = FontFamily.SansSerif,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = SalonCharcoal
+                                )
                             }
                         }
                     }
@@ -1202,7 +1143,7 @@ fun LoyaltyScreen(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxSize()
@@ -1211,7 +1152,7 @@ fun LoyaltyScreen(
         item {
             ModuleHeaderBar(
                 title = "Program lojalnosti",
-                subtitle = "Pravila bodovanja, popusti i pregled bodova klijentica",
+                subtitle = "Pravila bodovanja, kvota za popust i bodovi klijentica",
                 onBack = onBack
             )
         }
@@ -1229,8 +1170,16 @@ fun LoyaltyScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Program lojalnosti aktivan", style = MaterialTheme.typography.titleMedium)
-                        Switch(checked = enabled, onCheckedChange = { enabled = it }, enabled = state.isOwner)
+                        Text("Program lojalnosti aktivan", style = MaterialTheme.typography.titleMedium, color = SalonCharcoal)
+                        Switch(
+                            checked = enabled,
+                            onCheckedChange = { enabled = it },
+                            enabled = state.isOwner,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = SalonGoldButton
+                            )
+                        )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
@@ -1309,7 +1258,10 @@ fun LoyaltyScreen(
                                     )
                                 )
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SalonCharcoal,
+                                contentColor = SalonGoldBright
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Sačuvaj pravila lojalnosti") }
                     }
@@ -1318,39 +1270,59 @@ fun LoyaltyScreen(
         }
 
         item {
-            Text("Bodovi klijentica (${rankedCustomers.size})", style = MaterialTheme.typography.titleMedium)
+            Text("Bodovi klijentica (${rankedCustomers.size})", style = MaterialTheme.typography.titleMedium, color = SalonCharcoal)
         }
 
         items(rankedCustomers, key = { it.id }) { cust ->
             val ready = cust.loyaltyPoints >= cfg.rewardThresholdPoints.coerceAtLeast(1.0)
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = SalonCard),
-                border = BorderStroke(1.dp, SalonBorder),
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onOpenCustomerProfile(cust.id) }
+                    .clip(RoundedCornerShape(16.dp))
+                    .then(if (ready) Modifier.background(LoyaltyGoldGradient) else Modifier.background(SalonCard))
             ) {
-                Row(
+                Surface(
+                    color = Color.Transparent,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(if (ready) 2.dp else 1.dp, if (ready) SalonGold else SalonBorder),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .clickable { onOpenCustomerProfile(cust.id) }
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(cust.fullName.ifBlank { "Klijentica" }, style = MaterialTheme.typography.titleMedium)
-                        Text(cust.phone, style = MaterialTheme.typography.bodySmall, color = SalonTaupe)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "${cust.loyaltyPoints.toInt()} bod.",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (ready) SalonGreen else SalonCharcoal
-                        )
-                        if (ready) {
-                            Text("Pravo na nagradu!", style = MaterialTheme.typography.labelSmall, color = SalonGreen)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(cust.fullName.ifBlank { "Klijentica" }, style = MaterialTheme.typography.titleMedium, color = SalonCharcoal)
+                            Text(cust.phone, style = MaterialTheme.typography.bodySmall, color = SalonTaupe)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (ready) {
+                                    Icon(Icons.Default.Star, contentDescription = null, tint = SalonGoldButton, modifier = Modifier.size(16.dp))
+                                }
+                                Text(
+                                    text = "${cust.loyaltyPoints.toInt()} bod.",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (ready) SalonGoldDeep else SalonCharcoal
+                                )
+                            }
+                            if (ready) {
+                                Text(
+                                    "Kvota ispunjena!",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SalonGoldDeep,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 }
@@ -1359,7 +1331,7 @@ fun LoyaltyScreen(
     }
 }
 
-// ── 12. Podešavanja ──────────────────────────────────────────────────────────────────────────
+// ── 12. Podešavanja + Brisanje unosa uz lozinku ──────────────────────────────────────────────
 
 @Composable
 fun SettingsScreen(
@@ -1370,13 +1342,29 @@ fun SettingsScreen(
     onToggleNotifications: (Boolean) -> Unit,
     onUpdateMinutesBefore: (Int) -> Unit,
     onOpenRemindersScreen: () -> Unit,
+    onVerifyActionPassword: (String, () -> Unit, (String) -> Unit) -> Unit,
+    onDeleteAppointmentsBatch: (List<String>) -> Unit,
+    onDeleteCustomersBatch: (List<String>, Boolean) -> Unit,
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
     var showHoursDialog by remember { mutableStateOf(false) }
 
+    // Bulk cleanup state (owner only)
+    var cleanupTab by remember { mutableIntStateOf(0) } // 0 = Termini, 1 = Klijentice
+    var selectedAptIds by remember { mutableStateOf(emptySet<String>()) }
+    var selectedCustomerIds by remember { mutableStateOf(emptySet<String>()) }
+    var showBulkPasswordConfirm by remember { mutableStateOf(false) }
+
+    val sortedApts = remember(state.appointments) {
+        state.appointments.sortedWith(compareByDescending<Appointment> { it.date }.thenByDescending { it.startTime })
+    }
+    val sortedCustomers = remember(state.customers) {
+        state.customers.sortedBy { it.fullName.lowercase() }
+    }
+
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxSize()
@@ -1398,7 +1386,7 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Radno vrijeme salona (Pon–Ned)", style = MaterialTheme.typography.titleMedium)
+                    Text("Radno vrijeme salona (Pon–Ned)", style = MaterialTheme.typography.titleMedium, color = SalonCharcoal)
                     SalonFormatters.WEEKDAYS_MON_TO_SUN.forEach { dow ->
                         val ds = state.settings.workingHours[dow.toString()]
                             ?: SalonFormatters.defaultWorkingHours()[dow.toString()]!!
@@ -1407,19 +1395,23 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(SalonFormatters.DAY_NAMES_FULL[dow], style = MaterialTheme.typography.bodyMedium)
-                            val desc = if (!ds.enabled) "Zatvoreno"
-                            else if (!ds.breakStart.isNullOrBlank() && !ds.breakEnd.isNullOrBlank()) {
-                                "${ds.start}–${ds.end} (Pauza ${ds.breakStart}–${ds.breakEnd})"
-                            } else "${ds.start}–${ds.end}"
-                            Text(desc, style = MaterialTheme.typography.bodySmall, color = SalonTaupe)
+                            val desc = if (!ds.enabled) "Zatvoreno" else "${ds.start}–${ds.end}"
+                            Text(
+                                desc,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = SalonTaupe
+                            )
                         }
                     }
                     if (state.isOwner) {
                         Button(
                             onClick = { showHoursDialog = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SalonCharcoal,
+                                contentColor = SalonGoldBright
+                            ),
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Uredi radno vrijeme i pauze") }
+                        ) { Text("Uredi radno vrijeme") }
                     }
                 }
             }
@@ -1433,7 +1425,7 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Interval kalendara i podsjetnici", style = MaterialTheme.typography.titleMedium)
+                    Text("Interval kalendara i podsjetnici", style = MaterialTheme.typography.titleMedium, color = SalonCharcoal)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SalonChip(
                             label = "15 min",
@@ -1452,7 +1444,14 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("Podsjetnici za termine", style = MaterialTheme.typography.bodyMedium)
-                        Switch(checked = state.notificationsEnabled, onCheckedChange = onToggleNotifications)
+                        Switch(
+                            checked = state.notificationsEnabled,
+                            onCheckedChange = onToggleNotifications,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = SalonGoldButton
+                            )
+                        )
                     }
                     Row(
                         modifier = Modifier
@@ -1482,6 +1481,189 @@ fun SettingsScreen(
             }
         }
 
+        if (state.isOwner) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = SalonCard),
+                    border = BorderStroke(1.dp, SalonGoldBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.Lock, contentDescription = null, tint = SalonGoldButton, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "Upravljanje i brisanje unosa",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SalonCharcoal
+                            )
+                        }
+                        Text(
+                            text = "Uklonite testne ili stare termine i klijentice. Svako brisanje zahtijeva potvrdu lozinkom naloga.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SalonTaupe
+                        )
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SalonChip(
+                                label = "Termini (${sortedApts.size})",
+                                selected = cleanupTab == 0,
+                                onClick = { cleanupTab = 0 }
+                            )
+                            SalonChip(
+                                label = "Klijentice (${sortedCustomers.size})",
+                                selected = cleanupTab == 1,
+                                onClick = { cleanupTab = 1 }
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (cleanupTab == 0) selectedAptIds = sortedApts.map { it.id }.toSet()
+                                    else selectedCustomerIds = sortedCustomers.map { it.id }.toSet()
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Označi sve", maxLines = 1, softWrap = false)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    if (cleanupTab == 0) selectedAptIds = emptySet()
+                                    else selectedCustomerIds = emptySet()
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Poništi izbor", maxLines = 1, softWrap = false)
+                            }
+                        }
+
+                        Surface(
+                            color = SalonStoneBg,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, SalonBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 260.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (cleanupTab == 0) {
+                                    if (sortedApts.isEmpty()) {
+                                        Text("Nema unijetih termina.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(8.dp))
+                                    } else {
+                                        sortedApts.forEach { apt ->
+                                            val checked = apt.id in selectedAptIds
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable {
+                                                        selectedAptIds = if (checked) selectedAptIds - apt.id else selectedAptIds + apt.id
+                                                    }
+                                                    .padding(vertical = 2.dp)
+                                            ) {
+                                                Checkbox(
+                                                    checked = checked,
+                                                    onCheckedChange = { isCh ->
+                                                        selectedAptIds = if (isCh) selectedAptIds + apt.id else selectedAptIds - apt.id
+                                                    },
+                                                    colors = CheckboxDefaults.colors(checkedColor = SalonGoldButton)
+                                                )
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = "${apt.customerName.ifBlank { "Klijentica" }} · ${SalonFormatters.formatDateDMY(apt.date)} ${apt.startTime}",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = SalonCharcoal
+                                                    )
+                                                    Text(
+                                                        text = "${apt.effectiveServicesLabel()} (${apt.statusEnum().label})",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = SalonTaupe
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    if (sortedCustomers.isEmpty()) {
+                                        Text("Nema unijetih klijentica.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(8.dp))
+                                    } else {
+                                        sortedCustomers.forEach { cust ->
+                                            val checked = cust.id in selectedCustomerIds
+                                            val aptCount = state.appointments.count { it.customerId == cust.id }
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable {
+                                                        selectedCustomerIds = if (checked) selectedCustomerIds - cust.id else selectedCustomerIds + cust.id
+                                                    }
+                                                    .padding(vertical = 2.dp)
+                                            ) {
+                                                Checkbox(
+                                                    checked = checked,
+                                                    onCheckedChange = { isCh ->
+                                                        selectedCustomerIds = if (isCh) selectedCustomerIds + cust.id else selectedCustomerIds - cust.id
+                                                    },
+                                                    colors = CheckboxDefaults.colors(checkedColor = SalonGoldButton)
+                                                )
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = cust.fullName.ifBlank { "Klijentica" },
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = SalonCharcoal
+                                                    )
+                                                    Text(
+                                                        text = "${cust.phone.ifBlank { "Bez broja" }} · $aptCount termina",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = SalonTaupe
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        val selectedCount = if (cleanupTab == 0) selectedAptIds.size else selectedCustomerIds.size
+                        Button(
+                            onClick = { showBulkPasswordConfirm = true },
+                            enabled = selectedCount > 0,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SalonCharcoal,
+                                contentColor = SalonGoldBright
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Obriši označeno ($selectedCount)")
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
@@ -1490,7 +1672,7 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Firebase sesija i nalog", style = MaterialTheme.typography.titleMedium)
+                    Text("Firebase sesija i nalog", style = MaterialTheme.typography.titleMedium, color = SalonCharcoal)
                     val u = state.currentUser
                     if (u != null) {
                         Text(
@@ -1500,13 +1682,13 @@ fun SettingsScreen(
                         Text(
                             text = if (u.isOwner) "Uloga: Vlasnica salona" else "Uloga: Frizerka",
                             style = MaterialTheme.typography.bodySmall,
-                            color = SalonGold
+                            color = SalonGoldDeep
                         )
                     } else {
                         Text(
                             text = "Aktivna Firebase sesija · Provjera korisničkog profila.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = SalonAmberText
+                            color = SalonGoldDeep
                         )
                     }
                     OutlinedButton(
@@ -1528,6 +1710,38 @@ fun SettingsScreen(
             onSave = { updated ->
                 onUpdateWorkingHours(updated)
                 showHoursDialog = false
+            }
+        )
+    }
+
+    if (showBulkPasswordConfirm) {
+        val isApts = cleanupTab == 0
+        val count = if (isApts) selectedAptIds.size else selectedCustomerIds.size
+        PasswordConfirmDialog(
+            title = if (isApts) "Obriši označene termine ($count)" else "Obriši označene klijentice ($count)",
+            description = if (isApts) {
+                "Unesite lozinku naloga kako biste trajno uklonili $count označenih termina."
+            } else {
+                "Unesite lozinku naloga kako biste trajno uklonili $count označenih klijentica."
+            },
+            confirmLabel = "Trajno obriši ($count)",
+            extraCheckboxLabel = if (isApts) null else "Obriši i sve povezane termine odabranih klijentica",
+            onDismiss = { showBulkPasswordConfirm = false },
+            onConfirmWithPassword = { password, deleteLinked, onError, onSuccess ->
+                onVerifyActionPassword(
+                    password,
+                    {
+                        if (isApts) {
+                            onDeleteAppointmentsBatch(selectedAptIds.toList())
+                            selectedAptIds = emptySet()
+                        } else {
+                            onDeleteCustomersBatch(selectedCustomerIds.toList(), deleteLinked)
+                            selectedCustomerIds = emptySet()
+                        }
+                        onSuccess()
+                    },
+                    onError
+                )
             }
         )
     }

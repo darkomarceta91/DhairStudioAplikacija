@@ -123,14 +123,16 @@ fun LoginScreen(
 
                     if (!loginError.isNullOrBlank()) {
                         Surface(
-                            color = SalonRedSoft,
+                            color = SalonStoneBg,
                             shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, SalonCharcoal.copy(alpha = 0.2f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = loginError,
-                                color = SalonRedText,
+                                color = SalonCharcoal,
                                 style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
                                 modifier = Modifier.padding(12.dp)
                             )
                         }
@@ -143,9 +145,10 @@ fun LoginScreen(
                         },
                         enabled = !isSigningIn,
                         shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, SalonGold.copy(alpha = 0.6f)),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = SalonBlush,
-                            contentColor = Color.White
+                            containerColor = SalonCharcoal,
+                            contentColor = SalonIvory
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -153,14 +156,14 @@ fun LoginScreen(
                     ) {
                         if (isSigningIn) {
                             CircularProgressIndicator(
-                                color = Color.White,
+                                color = SalonGoldBright,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Prijavljivanje...", fontWeight = FontWeight.SemiBold)
                         } else {
-                            Text("Prijavi se", fontWeight = FontWeight.SemiBold)
+                            Text("Prijavi se", fontWeight = FontWeight.SemiBold, color = SalonGoldBright)
                         }
                     }
                 }

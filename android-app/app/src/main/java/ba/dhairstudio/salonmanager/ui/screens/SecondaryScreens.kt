@@ -15,22 +15,20 @@ import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import ba.dhairstudio.salonmanager.data.model.AppointmentStatus
 import ba.dhairstudio.salonmanager.ui.theme.*
 import ba.dhairstudio.salonmanager.viewmodel.SalonUiState
 
 enum class MoreDestination {
     HUB,
-    FINANCE_DEBTS,
     ANALYTICS,
     LOYALTY,
     SERVICES,
@@ -54,9 +52,6 @@ fun MoreMenuScreen(
     state: SalonUiState,
     onSelectDestination: (MoreDestination) -> Unit
 ) {
-    val openDebts = state.appointments.filter {
-        it.statusEnum() == AppointmentStatus.ZAVRSENO && it.effectiveDebtAmountBam() > 0.0
-    }
     val lowMaterials = state.materials.count { it.quantity <= it.minThreshold }
 
     val tiles = listOf(
@@ -74,22 +69,15 @@ fun MoreMenuScreen(
             icon = Icons.Default.Message
         ),
         MoreMenuTile(
-            dest = MoreDestination.FINANCE_DEBTS,
-            title = "Naplata i dugovanja",
-            subtitle = "Otvorena dugovanja i naknadne uplate klijentica",
-            icon = Icons.Default.Payments,
-            badge = if (openDebts.isNotEmpty()) "${openDebts.size} duga" else null
-        ),
-        MoreMenuTile(
             dest = MoreDestination.ANALYTICS,
-            title = "Statistika salona",
-            subtitle = "Promet po periodima, načini plaćanja i učinak tima",
+            title = "Promet i statistika salona",
+            subtitle = "Ostvareni promet po periodima, najtraženije usluge i tim",
             icon = Icons.Default.BarChart
         ),
         MoreMenuTile(
             dest = MoreDestination.LOYALTY,
             title = "Program lojalnosti",
-            subtitle = "Bodovi po posjeti, prag nagrada i popusti",
+            subtitle = "Bodovi po posjeti, kvota nagrade i popusti",
             icon = Icons.Default.Star
         ),
         MoreMenuTile(
@@ -113,14 +101,14 @@ fun MoreMenuScreen(
         ),
         MoreMenuTile(
             dest = MoreDestination.SETTINGS,
-            title = "Podešavanja salona",
-            subtitle = "Radno vrijeme Pon–Ned, intervali i nalog",
+            title = "Podešavanja i brisanje unosa",
+            subtitle = "Radno vrijeme Pon–Ned, intervali, čišćenje podataka i nalog",
             icon = Icons.Default.Settings
         )
     )
 
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier
             .fillMaxSize()
@@ -128,19 +116,19 @@ fun MoreMenuScreen(
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Moduli salona", style = MaterialTheme.typography.titleLarge)
+                Text("Moduli salona", style = MaterialTheme.typography.titleLarge, color = SalonCharcoal)
                 val u = state.currentUser
                 if (u != null) {
                     Text(
                         text = "${u.name} · ${if (u.isOwner) "Vlasnica" else "Frizerka"}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = SalonGold
+                        color = SalonGoldDeep
                     )
                 } else {
                     Text(
                         text = "Aktivna Firebase sesija · Provjera profila",
                         style = MaterialTheme.typography.bodySmall,
-                        color = SalonAmberText
+                        color = SalonGoldDeep
                     )
                 }
             }
@@ -163,24 +151,30 @@ fun MoreMenuScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        color = SalonBlushSoft,
+                        color = SalonGoldSoft,
                         shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SalonGoldBorder),
                         modifier = Modifier.size(42.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(tile.icon, contentDescription = null, tint = SalonBlush)
+                            Icon(tile.icon, contentDescription = null, tint = SalonGoldButton)
                         }
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(tile.title, style = MaterialTheme.typography.titleMedium)
+                        Text(tile.title, style = MaterialTheme.typography.titleMedium, color = SalonCharcoal)
                         Text(tile.subtitle, style = MaterialTheme.typography.bodySmall, color = SalonTaupe)
                     }
                     tile.badge?.let { b ->
-                        Surface(color = SalonCream, shape = RoundedCornerShape(999.dp)) {
+                        Surface(
+                            color = SalonCharcoal,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
                             Text(
                                 text = b,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = SalonCharcoal,
+                                color = SalonGoldBright,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -189,6 +183,5 @@ fun MoreMenuScreen(
                 }
             }
         }
-
     }
 }

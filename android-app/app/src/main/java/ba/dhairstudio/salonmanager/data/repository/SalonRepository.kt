@@ -247,8 +247,8 @@ class SalonRepository(private val firebase: FirebaseService) {
             "priceBam" to appointment.priceBam.coerceIn(0.0, 10000.0),
             "discountBam" to appointment.discountBam.coerceIn(0.0, 10000.0),
             "finalAmountBam" to appointment.effectiveFinalAmountBam().coerceIn(0.0, 10000.0),
-            "paidAmountBam" to (appointment.paidAmountBam ?: 0.0).coerceIn(0.0, 10000.0),
-            "paymentStatus" to (appointment.paymentStatus ?: PaymentStatus.NIJE_PLACENO.wireValue),
+            "paidAmountBam" to appointment.effectiveFinalAmountBam().coerceIn(0.0, 10000.0),
+            "paymentStatus" to PaymentStatus.PLACENO.wireValue,
             "employeeId" to clamp(appointment.employeeId, 128, "emp-dragana"),
             "employeeName" to clamp(appointment.employeeName, 80, "Dragana"),
             "status" to appointment.statusEnum().wireValue,
@@ -524,19 +524,131 @@ class SalonRepository(private val firebase: FirebaseService) {
         appointmentId: String,
         status: AppointmentStatus,
         finalPriceBam: Double? = null,
-        treatmentDetails: TreatmentFormula? = null
-    ): Result<Unit> = runCatching {
+        treatmentDetails: TreatmentFormula? = null,
+        appointment: Appointment? = null,
+        customer: Customer? = null,
+        loyaltySettings: LoyaltySettings? = null
+    ): Result<Double> = runCatching {
         val patch = mutableMapOf<String, Any>(
             "status" to status.wireValue,
             "updatedAt" to FieldValue.serverTimestamp()
         )
         if (finalPriceBam != null) {
-            patch["priceBam"] = finalPriceBam.coerceIn(0.0, 10000.0)
+            val clamped = finalPriceBam.coerceIn(0.0, 10000.0)
+            val discount = appointment?.discountBam ?: 0.0
+            val finalAmt = (clamped - discount).coerceAtLeast(0.0)
+            patch["priceBam"] = clamped
+            patch["finalAmountBam"] = finalAmt
+            patch["paidAmountBam"] = finalAmt
+            patch["paymentStatus"] = PaymentStatus.PLACENO.wireValue
+        } else if (status == AppointmentStatus.ZAVRSENO && appointment != null) {
+            val finalAmt = appointment.effectiveFinalAmountBam()
+            patch["finalAmountBam"] = finalAmt
+            patch["paidAmountBam"] = finalAmt
+            patch["paymentStatus"] = PaymentStatus.PLACENO.wireValue
         }
         if (treatmentDetails != null && treatmentDetails.hasContent()) {
             patch["treatmentDetails"] = treatmentDetails.toFirestoreMap()
         }
+
+        var earnedPoints = 0.0
+        if (status == AppointmentStatus.ZAVRSENO &&
+            appointment != null &&
+            customer != null &&
+            loyaltySettings?.enabled == true &&
+            (appointment.loyaltyPointsAwarded == null || appointment.loyaltyPointsAwarded <= 0.0)
+        ) {
+            val effectiveAmt = if (finalPriceBam != null) {
+                (finalPriceBam.coerceIn(0.0, 10000.0) - appointment.discountBam).coerceAtLeast(0.0)
+            } else {
+                appointment.effectiveFinalAmountBam()
+            }
+            val earned = loyaltySettings.pointsPerVisit + floor(effectiveAmt / 10.0) * loyaltySettings.pointsPer10Bam
+            if (earned > 0.0) {
+                earnedPoints = earned
+                patch["loyaltyPointsAwarded"] = earned
+                val batch = db.batch()
+                batch.update(db.collection("appointments").document(appointmentId), patch)
+                batch.update(
+                    db.collection("customers").document(customer.id),
+                    mapOf(
+                        "loyaltyPoints" to (customer.loyaltyPoints + earned),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                batch.commit().await()
+                return@runCatching earnedPoints
+            }
+        }
+
         db.collection("appointments").document(appointmentId).update(patch).await()
+        earnedPoints
+    }
+
+    suspend fun redeemCustomerLoyaltyReward(
+        appointment: Appointment,
+        customer: Customer,
+        loyaltySettings: LoyaltySettings,
+        isOwner: Boolean
+    ): Result<Triple<Double, Double, Double>> = runCatching {
+        if (!loyaltySettings.enabled) {
+            error("Program lojalnosti je trenutno isključen.")
+        }
+        val threshold = loyaltySettings.rewardThresholdPoints.coerceAtLeast(1.0)
+        if (customer.loyaltyPoints < threshold) {
+            error("Klijentica trenutno ima ${customer.loyaltyPoints.toInt()} od potrebnih ${threshold.toInt()} bodova.")
+        }
+        val discountPercent = loyaltySettings.rewardDiscountPercent.coerceIn(0.0, 100.0)
+        val basePrice = appointment.priceBam.coerceAtLeast(0.0)
+        val discountBam = minOf(basePrice, round((basePrice * discountPercent) / 100.0))
+        val finalAmountBam = (basePrice - discountBam).coerceAtLeast(0.0)
+        val remainingPoints = (customer.loyaltyPoints - threshold).coerceAtLeast(0.0)
+
+        val rewardNote = "Popust lojalnosti -${discountPercent.toInt()}% (-${SalonFormatters.formatBam(discountBam)})"
+        val nextNote = when {
+            appointment.note.contains("Popust lojalnosti") -> appointment.note
+            appointment.note.isBlank() -> rewardNote
+            else -> clamp("${appointment.note} · $rewardNote", 1000)
+        }
+
+        val updatedAdjustments = mutableListOf(
+            LoyaltyAdjustment(
+                date = SalonFormatters.todayIso(),
+                delta = -threshold,
+                reason = clamp("Iskorišten popust -${discountPercent.toInt()}% (${appointment.date})", 160)
+            )
+        )
+        updatedAdjustments.addAll(customer.loyaltyAdjustments)
+        val serializedAdj = updatedAdjustments.take(20).map { adj ->
+            mapOf(
+                "date" to adj.date,
+                "delta" to adj.delta,
+                "reason" to clamp(adj.reason, 160)
+            )
+        }
+
+        val batch = db.batch()
+        batch.update(
+            db.collection("appointments").document(appointment.id),
+            mapOf(
+                "discountBam" to discountBam,
+                "finalAmountBam" to finalAmountBam,
+                "paidAmountBam" to finalAmountBam,
+                "paymentStatus" to PaymentStatus.PLACENO.wireValue,
+                "note" to nextNote,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        val custPatch = mutableMapOf<String, Any>(
+            "loyaltyPoints" to remainingPoints,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (isOwner) {
+            custPatch["loyaltyAdjustments"] = serializedAdj
+        }
+        batch.update(db.collection("customers").document(customer.id), custPatch)
+        batch.commit().await()
+        Triple(discountBam, discountPercent, remainingPoints)
     }
 
     suspend fun updateAppointmentReminderLog(
@@ -565,6 +677,17 @@ class SalonRepository(private val firebase: FirebaseService) {
 
     suspend fun deleteAppointment(appointmentId: String): Result<Unit> = runCatching {
         db.collection("appointments").document(appointmentId).delete().await()
+    }
+
+    suspend fun deleteAppointmentsBatch(appointmentIds: List<String>): Result<Unit> = runCatching {
+        if (appointmentIds.isEmpty()) return@runCatching
+        for (chunk in appointmentIds.distinct().chunked(400)) {
+            val batch = db.batch()
+            for (id in chunk) {
+                batch.delete(db.collection("appointments").document(id))
+            }
+            batch.commit().await()
+        }
     }
 
     // ── Customers ────────────────────────────────────────────────────────────────────────────
@@ -601,6 +724,32 @@ class SalonRepository(private val firebase: FirebaseService) {
         val patch = HashMap<String, Any>(fields)
         patch["updatedAt"] = FieldValue.serverTimestamp()
         db.collection("customers").document(customerId).update(patch).await()
+    }
+
+    suspend fun deleteCustomerWithAppointments(
+        customerId: String,
+        linkedAppointmentIds: List<String>
+    ): Result<Unit> = runCatching {
+        val ops = linkedAppointmentIds.distinct().map { db.collection("appointments").document(it) } +
+            listOf(db.collection("customers").document(customerId))
+        for (chunk in ops.chunked(400)) {
+            val batch = db.batch()
+            for (ref in chunk) batch.delete(ref)
+            batch.commit().await()
+        }
+    }
+
+    suspend fun deleteCustomersBatch(
+        customerIds: List<String>,
+        linkedAppointmentIds: List<String>
+    ): Result<Unit> = runCatching {
+        val refs = customerIds.distinct().map { db.collection("customers").document(it) } +
+            linkedAppointmentIds.distinct().map { db.collection("appointments").document(it) }
+        for (chunk in refs.chunked(400)) {
+            val batch = db.batch()
+            for (ref in chunk) batch.delete(ref)
+            batch.commit().await()
+        }
     }
 
     suspend fun adjustCustomerLoyaltyPoints(

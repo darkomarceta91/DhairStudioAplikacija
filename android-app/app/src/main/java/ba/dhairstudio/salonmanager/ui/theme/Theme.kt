@@ -10,33 +10,45 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-val SalonIvory = Color(0xFFFAF7F2)
-val SalonCream = Color(0xFFF3EDE3)
+// Luxury Black, White & Champagne Gold Palette (identical to web/PWA app)
+val SalonIvory = Color(0xFFFAF8F4)
+val SalonCream = Color(0xFFF3EAD8)
+val SalonGoldSoft = Color(0xFFF7F1E4)
+val SalonGoldTint = Color(0xFFEFE4CC)
+val SalonGoldLight = Color(0xFFFFFDF7)
+val SalonGoldBorder = Color(0xFFDEC68E)
 val SalonCard = Color(0xFFFFFFFF)
-val SalonCharcoal = Color(0xFF221F1D)
-val SalonTaupe = Color(0xFF6E655F)
-val SalonBlush = Color(0xFFC4797F)
-val SalonBlushSoft = Color(0xFFF9EBEC)
-val SalonGold = Color(0xFFB5915B)
-val SalonAmberSoft = Color(0xFFFDF1E4)
+val SalonCharcoal = Color(0xFF141210)
+val SalonCharcoalSoft = Color(0xFF29241F)
+val SalonTaupe = Color(0xFF6F675E)
+val SalonBody = Color(0xFF4D463F)
+val SalonGold = Color(0xFFC59B43)
+val SalonGoldBright = Color(0xFFE4C67D)
+val SalonGoldButton = Color(0xFFB5892F)
+val SalonGoldButtonPressed = Color(0xFF9A7222)
+val SalonGoldDeep = Color(0xFF7A5A1B)
 val SalonGreySoft = Color(0xFFEFECE8)
-val SalonRedSoft = Color(0xFFFBEAEA)
+val SalonStoneBg = Color(0xFFF5F2ED)
+val SalonBorder = Color(0xFFE6DFD3)
 
 private val DHairColorScheme = lightColorScheme(
-    primary = SalonBlush,
-    onPrimary = Color.White,
-    primaryContainer = SalonBlushSoft,
-    onPrimaryContainer = Color(0xFF8F3F46),
-    secondary = SalonGold,
+    primary = SalonCharcoal,
+    onPrimary = SalonIvory,
+    primaryContainer = SalonGoldSoft,
+    onPrimaryContainer = SalonGoldDeep,
+    secondary = SalonGoldButton,
     onSecondary = Color.White,
     secondaryContainer = SalonCream,
     onSecondaryContainer = SalonCharcoal,
+    tertiary = SalonGold,
+    onTertiary = SalonCharcoal,
     background = SalonIvory,
     onBackground = SalonCharcoal,
     surface = SalonCard,
     onSurface = SalonCharcoal,
-    surfaceVariant = SalonCream,
-    onSurfaceVariant = SalonTaupe
+    surfaceVariant = SalonGoldSoft,
+    onSurfaceVariant = SalonTaupe,
+    outline = SalonBorder
 )
 
 private val DHairTypography = Typography(
@@ -55,16 +67,18 @@ private val DHairTypography = Typography(
         color = SalonCharcoal
     ),
     titleMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 22.sp,
         color = SalonCharcoal
     ),
     bodyMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp,
-        color = SalonTaupe
+        color = SalonBody
     )
 )
 

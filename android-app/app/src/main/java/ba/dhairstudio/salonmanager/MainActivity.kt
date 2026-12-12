@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -19,7 +20,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -28,13 +28,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ba.dhairstudio.salonmanager.data.model.Appointment
 import ba.dhairstudio.salonmanager.data.model.Customer
-import ba.dhairstudio.salonmanager.data.model.PaymentMethod
 import ba.dhairstudio.salonmanager.notifications.NotificationHelper
 import ba.dhairstudio.salonmanager.ui.screens.*
-import ba.dhairstudio.salonmanager.ui.theme.DHairStudioTheme
-import ba.dhairstudio.salonmanager.ui.theme.SalonBlush
-import ba.dhairstudio.salonmanager.ui.theme.SalonIvory
-import ba.dhairstudio.salonmanager.ui.theme.SalonRedSoft
+import ba.dhairstudio.salonmanager.ui.theme.*
 import ba.dhairstudio.salonmanager.utils.MessageTemplateType
 import ba.dhairstudio.salonmanager.utils.SalonFormatters
 import ba.dhairstudio.salonmanager.viewmodel.SalonViewModel
@@ -102,7 +98,8 @@ class MainActivity : ComponentActivity() {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 text = "Učitavanje salona...",
-                                style = MaterialTheme.typography.titleLarge
+                                style = MaterialTheme.typography.titleLarge,
+                                color = SalonCharcoal
                             )
                         }
                     }
@@ -181,7 +178,6 @@ private fun MainScaffold(
 
     var draftRequest by remember { mutableStateOf<AppointmentDraftRequest?>(null) }
     var selectedAppointmentId by remember { mutableStateOf<String?>(null) }
-    var checkoutAppointmentId by remember { mutableStateOf<String?>(null) }
     var reminderTarget by remember { mutableStateOf<ReminderSheetTarget?>(null) }
 
     LaunchedEffect(state.statusMessage) {
@@ -218,9 +214,6 @@ private fun MainScaffold(
     val selectedAppointment = remember(selectedAppointmentId, state.appointments) {
         selectedAppointmentId?.let { id -> state.appointments.firstOrNull { it.id == id } }
     }
-    val checkoutAppointment = remember(checkoutAppointmentId, state.appointments) {
-        checkoutAppointmentId?.let { id -> state.appointments.firstOrNull { it.id == id } }
-    }
 
     Scaffold(
         containerColor = SalonIvory,
@@ -231,32 +224,46 @@ private fun MainScaffold(
                     onClick = {
                         draftRequest = AppointmentDraftRequest(prefillDateIso = vm.todayDate())
                     },
-                    containerColor = SalonBlush,
-                    contentColor = Color.White
+                    containerColor = SalonCharcoal,
+                    contentColor = SalonGoldBright,
+                    shape = RoundedCornerShape(18.dp)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = "Novi termin")
                 }
             }
         },
         bottomBar = {
-            NavigationBar {
+            NavigationBar(
+                containerColor = SalonCard,
+                tonalElevation = 0.dp
+            ) {
+                val navItemColors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = SalonCharcoal,
+                    selectedTextColor = SalonCharcoal,
+                    indicatorColor = SalonGoldSoft,
+                    unselectedIconColor = SalonTaupe,
+                    unselectedTextColor = SalonTaupe
+                )
                 NavigationBarItem(
                     selected = currentTab == 0,
                     onClick = { currentTab = 0 },
                     icon = { Icon(Icons.Default.Today, contentDescription = null) },
-                    label = { Text("Danas") }
+                    label = { Text("Danas", maxLines = 1, softWrap = false) },
+                    colors = navItemColors
                 )
                 NavigationBarItem(
                     selected = currentTab == 1,
                     onClick = { currentTab = 1 },
                     icon = { Icon(Icons.Default.CalendarMonth, contentDescription = null) },
-                    label = { Text("Kalendar") }
+                    label = { Text("Kalendar", maxLines = 1, softWrap = false) },
+                    colors = navItemColors
                 )
                 NavigationBarItem(
                     selected = currentTab == 2,
                     onClick = { currentTab = 2 },
                     icon = { Icon(Icons.Default.People, contentDescription = null) },
-                    label = { Text("Klijentice") }
+                    label = { Text("Klijentice", maxLines = 1, softWrap = false) },
+                    colors = navItemColors
                 )
                 NavigationBarItem(
                     selected = currentTab == 3,
@@ -265,7 +272,8 @@ private fun MainScaffold(
                         moreDestination = MoreDestination.HUB
                     },
                     icon = { Icon(Icons.Default.Menu, contentDescription = null) },
-                    label = { Text("Više") }
+                    label = { Text("Više", maxLines = 1, softWrap = false) },
+                    colors = navItemColors
                 )
             }
         }
@@ -275,11 +283,11 @@ private fun MainScaffold(
                 .padding(padding)
                 .fillMaxSize()
         ) {
-
             state.syncError?.let { err ->
                 Surface(
-                    color = SalonRedSoft,
+                    color = SalonStoneBg,
                     shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, SalonCharcoal.copy(alpha = 0.25f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp)
@@ -291,12 +299,12 @@ private fun MainScaffold(
                     ) {
                         Text(
                             text = err,
-                            color = Color(0xFF9E2F2F),
+                            color = SalonCharcoal,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(onClick = vm::clearMessages) {
-                            Text("Zatvori")
+                            Text("Zatvori", color = SalonGoldDeep)
                         }
                     }
                 }
@@ -315,8 +323,12 @@ private fun MainScaffold(
                         onEditAppointment = { apt ->
                             draftRequest = AppointmentDraftRequest(editingAppointment = apt)
                         },
-                        onStartTreatment = vm::startTreatment,
-                        onCheckoutAppointment = { checkoutAppointmentId = it.id },
+                        onUpdateStatus = { aptId, st ->
+                            vm.updateStatus(aptId, st)
+                        },
+                        onRedeemLoyaltyReward = { aptId ->
+                            vm.redeemLoyaltyReward(aptId)
+                        },
                         onOpenCustomerProfile = { custId ->
                             targetCustomerId = custId
                             currentTab = 2
@@ -338,7 +350,8 @@ private fun MainScaffold(
                         onOpenMessagesScreen = {
                             currentTab = 3
                             moreDestination = MoreDestination.MESSAGES
-                        }
+                        },
+                        onToggleNotifications = vm::toggleNotifications
                     )
 
                     1 -> CalendarScreen(
@@ -360,6 +373,8 @@ private fun MainScaffold(
                         onClearInitialCustomer = { targetCustomerId = null },
                         onCreateCustomer = vm::createCustomer,
                         onUpdateCustomerFields = vm::updateCustomerFields,
+                        onDeleteCustomer = vm::deleteCustomer,
+                        onVerifyActionPassword = vm::verifyActionPassword,
                         onAdjustLoyaltyPoints = vm::adjustCustomerLoyaltyPoints,
                         onSelectAppointment = { selectedAppointmentId = it.id },
                         onOpenMessageForCustomer = { cust, tpl ->
@@ -378,35 +393,10 @@ private fun MainScaffold(
                             state = state,
                             onSelectDestination = { moreDestination = it }
                         )
-                        MoreDestination.FINANCE_DEBTS -> AnalyticsFinanceScreen(
-                            state = state,
-                            todayIso = vm.todayDate(),
-                            focusDebtsFirst = true,
-                            onBack = { moreDestination = MoreDestination.HUB },
-                            onSelectAppointment = { selectedAppointmentId = it.id },
-                            onQuickCashDebtSettle = { apt ->
-                                vm.recordFollowUpPayment(
-                                    appointment = apt,
-                                    amountBam = apt.effectiveDebtAmountBam(),
-                                    method = PaymentMethod.GOTOVINA,
-                                    note = "Brza naplata duga"
-                                )
-                            }
-                        )
                         MoreDestination.ANALYTICS -> AnalyticsFinanceScreen(
                             state = state,
                             todayIso = vm.todayDate(),
-                            focusDebtsFirst = false,
-                            onBack = { moreDestination = MoreDestination.HUB },
-                            onSelectAppointment = { selectedAppointmentId = it.id },
-                            onQuickCashDebtSettle = { apt ->
-                                vm.recordFollowUpPayment(
-                                    appointment = apt,
-                                    amountBam = apt.effectiveDebtAmountBam(),
-                                    method = PaymentMethod.GOTOVINA,
-                                    note = "Brza naplata duga"
-                                )
-                            }
+                            onBack = { moreDestination = MoreDestination.HUB }
                         )
                         MoreDestination.LOYALTY -> LoyaltyScreen(
                             state = state,
@@ -421,7 +411,7 @@ private fun MainScaffold(
                             state = state,
                             onBack = { moreDestination = MoreDestination.HUB },
                             onSeedStarterServices = vm::seedStarterServices,
-                            onCreateService = vm::createService,
+                            onCreateService = { srv -> vm.createService(srv) },
                             onUpdateServiceFields = vm::updateServiceFields,
                             onDeleteService = vm::deleteService
                         )
@@ -477,6 +467,9 @@ private fun MainScaffold(
                             onToggleNotifications = vm::toggleNotifications,
                             onUpdateMinutesBefore = vm::updateReminderMinutesBefore,
                             onOpenRemindersScreen = { moreDestination = MoreDestination.REMINDERS },
+                            onVerifyActionPassword = vm::verifyActionPassword,
+                            onDeleteAppointmentsBatch = vm::deleteAppointmentsBatch,
+                            onDeleteCustomersBatch = vm::deleteCustomersBatch,
                             onSignOut = vm::signOut
                         )
                     }
@@ -494,6 +487,7 @@ private fun MainScaffold(
             prefillEmployeeId = req.prefillEmployeeId,
             prefillCustomerId = req.prefillCustomerId,
             onDismiss = { draftRequest = null },
+            onCreateService = vm::createService,
             onCreateAppointment = { draft, fName, lName, onDone ->
                 vm.createAppointmentWithCustomer(draft, fName, lName) { savedApt, offerImmediate ->
                     if (offerImmediate) {
@@ -515,11 +509,7 @@ private fun MainScaffold(
             appointment = apt,
             state = state,
             onDismiss = { selectedAppointmentId = null },
-            onStartTreatment = vm::startTreatment,
-            onOpenCheckout = { target ->
-                selectedAppointmentId = null
-                checkoutAppointmentId = target.id
-            },
+            onRedeemLoyaltyReward = { aptId -> vm.redeemLoyaltyReward(aptId) },
             onOpenCustomerProfile = { custId ->
                 selectedAppointmentId = null
                 targetCustomerId = custId
@@ -552,23 +542,8 @@ private fun MainScaffold(
             },
             onUpdateStatus = vm::updateStatus,
             onUpdatePartial = vm::updateAppointmentPartial,
-            onRecordFollowUpPayment = vm::recordFollowUpPayment,
+            onVerifyActionPassword = vm::verifyActionPassword,
             onDeleteAppointment = vm::deleteAppointment
-        )
-    }
-
-    checkoutAppointment?.let { apt ->
-        CheckoutSheet(
-            appointment = apt,
-            state = state,
-            onDismiss = { checkoutAppointmentId = null },
-            onCompleteCheckout = vm::completeTreatmentAndCheckout,
-            onBookNextVisit = { cust, nextIso ->
-                draftRequest = AppointmentDraftRequest(
-                    prefillDateIso = nextIso,
-                    prefillCustomerId = cust?.id
-                )
-            }
         )
     }
 

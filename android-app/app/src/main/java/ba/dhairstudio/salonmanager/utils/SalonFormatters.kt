@@ -51,13 +51,13 @@ object SalonFormatters {
     val WEEKDAYS_MON_TO_SUN = listOf(1, 2, 3, 4, 5, 6, 0)
 
     fun defaultWorkingHours(): Map<String, DaySchedule> = mapOf(
-        "0" to DaySchedule(enabled = false, start = "09:00", end = "15:00"),
-        "1" to DaySchedule(enabled = true, start = "09:00", end = "20:00"),
-        "2" to DaySchedule(enabled = true, start = "09:00", end = "20:00"),
-        "3" to DaySchedule(enabled = true, start = "09:00", end = "20:00"),
-        "4" to DaySchedule(enabled = true, start = "09:00", end = "20:00"),
-        "5" to DaySchedule(enabled = true, start = "09:00", end = "20:00"),
-        "6" to DaySchedule(enabled = true, start = "09:00", end = "16:00")
+        "0" to DaySchedule(enabled = true, start = "09:00", end = "18:00"),
+        "1" to DaySchedule(enabled = true, start = "09:00", end = "18:00"),
+        "2" to DaySchedule(enabled = true, start = "09:00", end = "18:00"),
+        "3" to DaySchedule(enabled = true, start = "09:00", end = "18:00"),
+        "4" to DaySchedule(enabled = true, start = "09:00", end = "18:00"),
+        "5" to DaySchedule(enabled = true, start = "09:00", end = "18:00"),
+        "6" to DaySchedule(enabled = true, start = "08:00", end = "16:00")
     )
 
     fun todayIso(): String = LocalDate.now().toString()
@@ -145,10 +145,12 @@ object SalonFormatters {
         settings: SalonSettings,
         employee: Employee? = null
     ): DaySchedule {
-        val dowKey = getJsDayOfWeek(isoDate).toString()
-        val hours = settings.workingHours.ifEmpty { defaultWorkingHours() }
-        val salonDay = hours[dowKey] ?: DaySchedule(enabled = false, start = "09:00", end = "20:00")
-        if (employee == null) return salonDay
+        val dow = getJsDayOfWeek(isoDate)
+        val dowKey = dow.toString()
+        val defaults = defaultWorkingHours()
+        val hours = settings.workingHours.ifEmpty { defaults }
+        val salonDay = hours[dowKey] ?: defaults[dowKey] ?: DaySchedule(enabled = true, start = "09:00", end = "18:00")
+        if (employee == null) return salonDay.copy(breakStart = null, breakEnd = null)
         val empDay = employee.schedule[dowKey] ?: salonDay
         if (!salonDay.enabled || !empDay.enabled) {
             return DaySchedule(enabled = false, start = empDay.start, end = empDay.end)
@@ -162,8 +164,8 @@ object SalonFormatters {
             enabled = true,
             start = minutesToTime(start),
             end = minutesToTime(end),
-            breakStart = empDay.breakStart?.takeIf { it.isNotBlank() } ?: salonDay.breakStart,
-            breakEnd = empDay.breakEnd?.takeIf { it.isNotBlank() } ?: salonDay.breakEnd
+            breakStart = null,
+            breakEnd = null
         )
     }
 
@@ -179,26 +181,10 @@ object SalonFormatters {
         if (nowMin < openMin || nowMin >= closeMin) {
             return SalonOpenState(false, "Zatvoreno · Radno vrijeme ${sched.start}–${sched.end}")
         }
-        if (!sched.breakStart.isNullOrBlank() && !sched.breakEnd.isNullOrBlank()) {
-            val bStart = timeToMinutes(sched.breakStart)
-            val bEnd = timeToMinutes(sched.breakEnd)
-            if (bStart < bEnd && nowMin in bStart until bEnd) {
-                return SalonOpenState(false, "Pauza (${sched.breakStart}–${sched.breakEnd})")
-            }
-        }
         return SalonOpenState(true, "Otvoreno do ${sched.end}")
     }
 
-    fun isSlotInBreak(startMin: Int, durationMinutes: Int, schedule: DaySchedule): Boolean {
-        val bStartStr = schedule.breakStart ?: return false
-        val bEndStr = schedule.breakEnd ?: return false
-        if (bStartStr.isBlank() || bEndStr.isBlank()) return false
-        val bStart = timeToMinutes(bStartStr)
-        val bEnd = timeToMinutes(bEndStr)
-        if (bStart >= bEnd) return false
-        val endMin = startMin + durationMinutes
-        return startMin < bEnd && endMin > bStart
-    }
+    fun isSlotInBreak(startMin: Int, durationMinutes: Int, schedule: DaySchedule): Boolean = false
 
     fun hasAppointmentConflict(
         appointments: List<Appointment>,
@@ -241,7 +227,6 @@ object SalonFormatters {
         var t = openMin
         while (t + step <= closeMin) {
             val timeStr = minutesToTime(t)
-            val inBreak = isSlotInBreak(t, step, schedule)
             val conflict = hasAppointmentConflict(
                 appointments = appointments,
                 ignoreId = ignoreAppointmentId,
@@ -250,7 +235,7 @@ object SalonFormatters {
                 durationMinutes = checkDuration,
                 employeeId = employee.id
             )
-            result.add(TimeSlotStatus(time = timeStr, conflict = conflict, isBreak = inBreak))
+            result.add(TimeSlotStatus(time = timeStr, conflict = conflict, isBreak = false))
             t += step
         }
         return result
@@ -269,12 +254,6 @@ object SalonFormatters {
             .filter { it.statusEnum().isActive() }
             .map { timeToMinutes(it.startTime) to (timeToMinutes(it.startTime) + it.durationMinutes) }
             .toMutableList()
-
-        if (!schedule.breakStart.isNullOrBlank() && !schedule.breakEnd.isNullOrBlank()) {
-            val bStart = timeToMinutes(schedule.breakStart)
-            val bEnd = timeToMinutes(schedule.breakEnd)
-            if (bStart < bEnd) occupied.add(bStart to bEnd)
-        }
 
         occupied.sortBy { it.first }
         val merged = mutableListOf<Pair<Int, Int>>()

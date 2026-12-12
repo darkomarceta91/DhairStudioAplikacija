@@ -779,18 +779,92 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         if (!requireActiveSession()) return
         viewModelScope.launch {
-            repository.updateAppointmentStatus(appointmentId, status, finalPriceBam, treatmentDetails)
-                .onSuccess {
+            val state = _uiState.value
+            val apt = state.appointments.firstOrNull { it.id == appointmentId }
+            val cust = apt?.let { a -> state.customers.firstOrNull { it.id == a.customerId } }
+            repository.updateAppointmentStatus(
+                appointmentId = appointmentId,
+                status = status,
+                finalPriceBam = finalPriceBam,
+                treatmentDetails = treatmentDetails,
+                appointment = apt,
+                customer = cust,
+                loyaltySettings = state.settings.loyaltySettings
+            )
+                .onSuccess { earned ->
                     if (status != AppointmentStatus.ZAKAZANO && status != AppointmentStatus.POTVRDJENO) {
                         reminderScheduler.cancelReminder(appointmentId)
                         refreshDeviceReminderStatus()
                     }
-                    _uiState.update { it.copy(statusMessage = "Status termina ažuriran: ${status.label}.", syncError = null) }
+                    val extra = if (status == AppointmentStatus.ZAVRSENO && earned > 0.0) {
+                        " (+${earned.toInt()} bodova lojalnosti)"
+                    } else {
+                        ""
+                    }
+                    _uiState.update {
+                        it.copy(
+                            statusMessage = "Status termina ažuriran: ${status.label}$extra.",
+                            syncError = null
+                        )
+                    }
                 }
                 .onFailure { err ->
                     _uiState.update {
                         it.copy(syncError = FirebaseService.mapFirestoreError(err, "appointments/$appointmentId"))
                     }
+                }
+        }
+    }
+
+    fun redeemLoyaltyReward(
+        appointmentId: String,
+        onResult: (Result<Triple<Double, Double, Double>>) -> Unit = {}
+    ) {
+        if (!requireActiveSession()) return
+        viewModelScope.launch {
+            val state = _uiState.value
+            val apt = state.appointments.firstOrNull { it.id == appointmentId }
+            if (apt == null) {
+                onResult(Result.failure(IllegalStateException("Termin nije pronađen.")))
+                return@launch
+            }
+            val cust = state.customers.firstOrNull { it.id == apt.customerId }
+            if (cust == null) {
+                onResult(Result.failure(IllegalStateException("Klijentica nije pronađena.")))
+                return@launch
+            }
+            val res = repository.redeemCustomerLoyaltyReward(
+                appointment = apt,
+                customer = cust,
+                loyaltySettings = state.settings.loyaltySettings,
+                isOwner = state.isOwner
+            )
+            res.onSuccess { (discBam, discPct, _) ->
+                _uiState.update {
+                    it.copy(
+                        statusMessage = "Popust lojalnosti -${discPct.toInt()}% (-${SalonFormatters.formatBam(discBam)}) je primijenjen.",
+                        syncError = null
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(syncError = err.localizedMessage ?: "Primjena popusta nije uspjela.")
+                }
+            }
+            onResult(res)
+        }
+    }
+
+    fun verifyActionPassword(
+        password: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            firebaseService.verifyActionPassword(password)
+                .onSuccess { onSuccess() }
+                .onFailure { err ->
+                    onError(err.localizedMessage ?: "Provjera lozinke nije uspjela.")
                 }
         }
     }
@@ -802,11 +876,85 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
                 .onSuccess {
                     reminderScheduler.cancelReminder(appointmentId)
                     refreshDeviceReminderStatus()
-                    _uiState.update { it.copy(statusMessage = "Termin je obrisan.", syncError = null) }
+                    _uiState.update { it.copy(statusMessage = "Termin je trajno obrisan.", syncError = null) }
                 }
                 .onFailure { err ->
                     _uiState.update {
                         it.copy(syncError = FirebaseService.mapFirestoreError(err, "appointments/$appointmentId"))
+                    }
+                }
+        }
+    }
+
+    fun deleteAppointmentsBatch(appointmentIds: List<String>) {
+        if (!requireActiveSession() || appointmentIds.isEmpty()) return
+        viewModelScope.launch {
+            repository.deleteAppointmentsBatch(appointmentIds)
+                .onSuccess {
+                    appointmentIds.forEach { reminderScheduler.cancelReminder(it) }
+                    refreshDeviceReminderStatus()
+                    _uiState.update {
+                        it.copy(
+                            statusMessage = "Trajno obrisano ${appointmentIds.size} termina.",
+                            syncError = null
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(syncError = FirebaseService.mapFirestoreError(err, "appointments/batch"))
+                    }
+                }
+        }
+    }
+
+    fun deleteCustomer(customerId: String, deleteLinkedAppointments: Boolean = true) {
+        if (!requireActiveSession()) return
+        viewModelScope.launch {
+            val linkedIds = if (deleteLinkedAppointments) {
+                _uiState.value.appointments.filter { it.customerId == customerId }.map { it.id }
+            } else {
+                emptyList()
+            }
+            repository.deleteCustomerWithAppointments(customerId, linkedIds)
+                .onSuccess {
+                    linkedIds.forEach { reminderScheduler.cancelReminder(it) }
+                    refreshDeviceReminderStatus()
+                    _uiState.update {
+                        it.copy(statusMessage = "Klijentica je trajno obrisana.", syncError = null)
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(syncError = FirebaseService.mapFirestoreError(err, "customers/$customerId"))
+                    }
+                }
+        }
+    }
+
+    fun deleteCustomersBatch(customerIds: List<String>, deleteLinkedAppointments: Boolean = true) {
+        if (!requireActiveSession() || customerIds.isEmpty()) return
+        viewModelScope.launch {
+            val idSet = customerIds.toSet()
+            val linkedIds = if (deleteLinkedAppointments) {
+                _uiState.value.appointments.filter { it.customerId in idSet }.map { it.id }
+            } else {
+                emptyList()
+            }
+            repository.deleteCustomersBatch(customerIds, linkedIds)
+                .onSuccess {
+                    linkedIds.forEach { reminderScheduler.cancelReminder(it) }
+                    refreshDeviceReminderStatus()
+                    _uiState.update {
+                        it.copy(
+                            statusMessage = "Trajno obrisano ${customerIds.size} klijentica.",
+                            syncError = null
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(syncError = FirebaseService.mapFirestoreError(err, "customers/batch"))
                     }
                 }
         }
@@ -899,13 +1047,14 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
 
     // ── Services ─────────────────────────────────────────────────────────────────────────────
 
-    fun createService(service: ServiceItem) {
+    fun createService(service: ServiceItem, onCreated: (String) -> Unit = {}) {
         if (!requireActiveSession()) return
         viewModelScope.launch {
             val salonId = _uiState.value.currentUser?.salonId ?: BuildConfig.SALON_ID
             repository.createService(service.copy(salonId = salonId))
-                .onSuccess {
+                .onSuccess { id ->
                     _uiState.update { it.copy(statusMessage = "Usluga je dodana.", syncError = null) }
+                    onCreated(id)
                 }
                 .onFailure { err ->
                     _uiState.update { it.copy(syncError = FirebaseService.mapFirestoreError(err, "services")) }
@@ -1109,7 +1258,7 @@ class SalonViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch {
                 repository.updateWorkingHours(salonId, workingHours)
                     .onSuccess {
-                        _uiState.update { it.copy(statusMessage = "Radno vrijeme i pauze su sačuvani.", syncError = null) }
+                        _uiState.update { it.copy(statusMessage = "Radno vrijeme je sačuvano.", syncError = null) }
                     }
                     .onFailure { err ->
                         _uiState.update { it.copy(syncError = FirebaseService.mapFirestoreError(err, "settings/$salonId")) }

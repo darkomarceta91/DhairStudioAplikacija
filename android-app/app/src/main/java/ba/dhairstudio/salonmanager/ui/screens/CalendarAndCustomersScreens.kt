@@ -14,16 +14,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -84,8 +88,12 @@ fun CalendarScreen(
         SalonFormatters.getMonthCalendarGrid(monthDate.year, monthDate.monthValue)
     }
 
+    val loyaltyCfg = state.settings.loyaltySettings
+    val loyaltyThreshold = loyaltyCfg.rewardThresholdPoints.coerceAtLeast(1.0)
+    val loyaltyDiscountPct = loyaltyCfg.rewardDiscountPercent.coerceAtLeast(0.0).toInt()
+
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxSize()
@@ -93,7 +101,7 @@ fun CalendarScreen(
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Kalendar termina", style = MaterialTheme.typography.titleLarge)
+                Text("Kalendar termina", style = MaterialTheme.typography.titleLarge, color = SalonCharcoal)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -124,7 +132,7 @@ fun CalendarScreen(
                                 else -> SalonFormatters.addDaysIso(selectedDate, -1)
                             }
                         }) {
-                            Icon(Icons.Default.ChevronLeft, contentDescription = "Prethodni period")
+                            Icon(Icons.Default.ChevronLeft, contentDescription = "Prethodni period", tint = SalonCharcoal)
                         }
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -137,8 +145,8 @@ fun CalendarScreen(
                                 "week" -> "${SalonFormatters.formatDateDMY(weekDates.first())} – ${SalonFormatters.formatDateDMY(weekDates.last())}"
                                 else -> SalonFormatters.formatLongDate(selectedDate)
                             }
-                            Text(titleText, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                            Text("Dodirni za danas", style = MaterialTheme.typography.labelSmall, color = SalonBlush)
+                            Text(titleText, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, color = SalonCharcoal)
+                            Text("Dodirni za danas", style = MaterialTheme.typography.labelSmall, color = SalonGoldDeep)
                         }
                         IconButton(onClick = {
                             selectedDate = when (viewMode) {
@@ -147,12 +155,63 @@ fun CalendarScreen(
                                 else -> SalonFormatters.addDaysIso(selectedDate, 1)
                             }
                         }) {
-                            Icon(Icons.Default.ChevronRight, contentDescription = "Sljedeći period")
+                            Icon(Icons.Default.ChevronRight, contentDescription = "Sljedeći period", tint = SalonCharcoal)
                         }
                     }
                 }
 
-                if (activeEmployees.isNotEmpty()) {
+                // 7-day quick strip in Dan view
+                if (viewMode == "day") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        weekDates.forEach { iso ->
+                            val dow = SalonFormatters.getJsDayOfWeek(iso)
+                            val shortName = SalonFormatters.DAY_NAMES_SHORT[dow]
+                            val dayNum = iso.takeLast(2).toIntOrNull()?.toString() ?: iso
+                            val cnt = state.appointments.count {
+                                it.date == iso && it.statusEnum().isActive() &&
+                                    (employeeFilter == "all" || it.employeeId == employeeFilter)
+                            }
+                            val isSel = iso == selectedDate
+                            Surface(
+                                color = if (isSel) SalonCharcoal else SalonCard,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, if (isSel) SalonGold else SalonBorder),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { selectedDate = iso }
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp)
+                                ) {
+                                    Text(
+                                        text = shortName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isSel) SalonGoldBright else SalonTaupe,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    Text(
+                                        text = dayNum,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = if (isSel) Color.White else SalonCharcoal,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = if (cnt > 0) "$cnt" else "·",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (cnt > 0) (if (isSel) SalonGoldBright else SalonGoldDeep) else SalonTaupe
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (activeEmployees.size > 1) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -186,9 +245,9 @@ fun CalendarScreen(
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (isSelected) SalonBlushSoft else SalonCard
+                        containerColor = if (isSelected) SalonGoldSoft else SalonCard
                     ),
-                    border = BorderStroke(1.dp, if (isSelected) SalonBlush else SalonBorder),
+                    border = BorderStroke(1.dp, if (isSelected) SalonGold else SalonBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
@@ -203,15 +262,16 @@ fun CalendarScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = SalonFormatters.formatLongDate(iso),
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SalonCharcoal
                             )
                             Text(
                                 text = if (iso == todayIso) "Danas" else "Dodirni za detalje dana",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (iso == todayIso) SalonBlush else SalonTaupe
+                                color = if (iso == todayIso) SalonGoldDeep else SalonTaupe
                             )
                         }
                         Surface(
@@ -220,8 +280,10 @@ fun CalendarScreen(
                         ) {
                             Text(
                                 text = "$count termina",
-                                color = if (count > 0) Color.White else SalonTaupe,
+                                color = if (count > 0) SalonGoldBright else SalonTaupe,
                                 style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
@@ -270,11 +332,11 @@ fun CalendarScreen(
                                         Surface(
                                             color = when {
                                                 isSel -> SalonCharcoal
-                                                isToday -> SalonBlushSoft
+                                                isToday -> SalonGoldSoft
                                                 else -> SalonIvory
                                             },
                                             shape = RoundedCornerShape(10.dp),
-                                            border = if (isToday && !isSel) BorderStroke(1.dp, SalonBlush) else null,
+                                            border = if (isToday && !isSel) BorderStroke(1.dp, SalonGold) else null,
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .height(48.dp)
@@ -297,7 +359,7 @@ fun CalendarScreen(
                                                     Text(
                                                         text = "• $count",
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = if (isSel) SalonGold else SalonBlush
+                                                        color = if (isSel) SalonGoldBright else SalonGoldDeep
                                                     )
                                                 }
                                             }
@@ -312,22 +374,21 @@ fun CalendarScreen(
         } else {
             item {
                 Surface(
-                    color = SalonCream,
+                    color = SalonGoldSoft,
                     shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, SalonGoldBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     val info = if (!effSchedule.enabled) {
                         "Neradni dan prema rasporedu"
                     } else {
-                        val brk = if (!effSchedule.breakStart.isNullOrBlank() && !effSchedule.breakEnd.isNullOrBlank()) {
-                            " · Pauza ${effSchedule.breakStart}–${effSchedule.breakEnd}"
-                        } else ""
-                        "Radno vrijeme: ${effSchedule.start}–${effSchedule.end}$brk"
+                        "Radno vrijeme: ${effSchedule.start}–${effSchedule.end}"
                     }
                     Text(
                         text = info,
                         style = MaterialTheme.typography.bodySmall,
-                        color = SalonCharcoal,
+                        color = SalonGoldDeep,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(12.dp)
                     )
                 }
@@ -337,45 +398,79 @@ fun CalendarScreen(
                 item {
                     Text(
                         text = "Termini (${dayAppointments.size})",
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        color = SalonCharcoal
                     )
                 }
                 items(dayAppointments, key = { it.id }) { apt ->
                     val endMin = SalonFormatters.timeToMinutes(apt.startTime) + apt.durationMinutes
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = SalonCard),
-                        border = BorderStroke(1.dp, SalonBorder),
+                    val st = apt.statusEnum()
+                    val cust = state.customers.firstOrNull { it.id == apt.customerId }
+                    val hasDiscount = apt.discountBam > 0.0 && apt.note.contains("Popust lojalnosti", ignoreCase = true)
+                    val isLoyaltyHighlight = loyaltyCfg.enabled &&
+                        cust != null &&
+                        cust.loyaltyPoints >= loyaltyThreshold &&
+                        !hasDiscount &&
+                        st.isActive() &&
+                        st != AppointmentStatus.ZAVRSENO
+
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onSelectAppointment(apt) }
+                            .clip(RoundedCornerShape(16.dp))
+                            .then(
+                                if (isLoyaltyHighlight) Modifier.background(LoyaltyGoldGradient)
+                                else Modifier.background(SalonCard)
+                            )
                     ) {
-                        Row(
+                        Surface(
+                            color = Color.Transparent,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(if (isLoyaltyHighlight) 2.dp else 1.dp, if (isLoyaltyHighlight) SalonGold else SalonBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .clickable { onSelectAppointment(apt) }
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "${apt.startTime}–${SalonFormatters.minutesToTime(endMin)} · ${apt.customerName}",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                Text(
-                                    text = "${apt.effectiveServicesLabel()} · ${apt.employeeName}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = SalonTaupe
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                StatusBadge(apt.statusEnum())
-                                Text(
-                                    text = SalonFormatters.formatBam(apt.effectiveFinalAmountBam()),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(top = 4.dp)
-                                )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    if (isLoyaltyHighlight) {
+                                        Text(
+                                            text = "Kvota lojalnosti (-$loyaltyDiscountPct%)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SalonGoldDeep,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Text(
+                                        text = "${apt.startTime}–${SalonFormatters.minutesToTime(endMin)} · ${apt.customerName}",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                        color = SalonCharcoal
+                                    )
+                                    Text(
+                                        text = "${apt.effectiveServicesLabel()} · ${apt.employeeName}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SalonTaupe
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    StatusBadge(st)
+                                    Text(
+                                        text = SalonFormatters.formatBam(apt.effectiveFinalAmountBam()),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontFamily = FontFamily.SansSerif,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        fontWeight = FontWeight.Bold,
+                                        color = SalonGoldDeep,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -385,8 +480,9 @@ fun CalendarScreen(
             if (slotStatuses.isNotEmpty()) {
                 item {
                     Text(
-                        text = "Dostupnost termina (${selectedEmp?.name ?: "Frizerka"})",
+                        text = "Satnica i dostupnost (${selectedEmp?.name ?: "Frizerka"})",
                         style = MaterialTheme.typography.titleMedium,
+                        color = SalonCharcoal,
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
@@ -407,25 +503,19 @@ fun CalendarScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     rowSlots.forEach { slot ->
-                                        val bg = when {
-                                            slot.isBreak -> SalonCream
-                                            slot.conflict != null -> SalonRedSoft
-                                            else -> SalonGreenSoft
-                                        }
-                                        val fg = when {
-                                            slot.isBreak -> SalonTaupe
-                                            slot.conflict != null -> SalonRedText
-                                            else -> SalonGreen
-                                        }
+                                        val isTaken = slot.conflict != null
+                                        val bg = if (isTaken) SalonCharcoal else SalonCard
+                                        val fg = if (isTaken) SalonGoldBright else SalonCharcoal
                                         Surface(
                                             color = bg,
                                             shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, if (isTaken) SalonGold.copy(alpha = 0.4f) else SalonBorder),
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .clickable {
                                                     if (slot.conflict != null) {
                                                         onSelectAppointment(slot.conflict)
-                                                    } else if (!slot.isBreak) {
+                                                    } else {
                                                         onAddAppointmentWithPrefill(
                                                             selectedDate,
                                                             slot.time,
@@ -440,19 +530,20 @@ fun CalendarScreen(
                                             ) {
                                                 Text(
                                                     text = slot.time,
-                                                    style = MaterialTheme.typography.labelLarge,
+                                                    style = MaterialTheme.typography.labelLarge.copy(
+                                                        fontFeatureSettings = "tnum"
+                                                    ),
                                                     color = fg,
-                                                    fontWeight = FontWeight.SemiBold
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    softWrap = false
                                                 )
                                                 Text(
-                                                    text = when {
-                                                        slot.isBreak -> "Pauza"
-                                                        slot.conflict != null -> "Zauzeto"
-                                                        else -> "Slobodno"
-                                                    },
+                                                    text = if (isTaken) "Zauzeto" else "Slobodno",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = fg,
-                                                    maxLines = 1
+                                                    color = if (isTaken) SalonGoldBright.copy(alpha = 0.85f) else SalonTaupe,
+                                                    maxLines = 1,
+                                                    softWrap = false
                                                 )
                                             }
                                         }
@@ -477,6 +568,8 @@ fun CustomersScreen(
     onClearInitialCustomer: () -> Unit = {},
     onCreateCustomer: (Customer, (String) -> Unit) -> Unit,
     onUpdateCustomerFields: (String, Map<String, Any>) -> Unit,
+    onDeleteCustomer: (String, Boolean) -> Unit,
+    onVerifyActionPassword: (String, () -> Unit, (String) -> Unit) -> Unit,
     onAdjustLoyaltyPoints: (Customer, Double, String) -> Unit,
     onSelectAppointment: (Appointment) -> Unit,
     onOpenMessageForCustomer: (Customer, MessageTemplateType) -> Unit,
@@ -497,12 +590,20 @@ fun CustomersScreen(
         selectedCustomerId?.let { id -> state.customers.firstOrNull { it.id == id } }
     }
 
+    val loyaltyCfg = state.settings.loyaltySettings
+    val threshold = loyaltyCfg.rewardThresholdPoints.coerceAtLeast(1.0)
+
     if (activeProfile != null) {
         CustomerProfileView(
             customer = activeProfile,
             state = state,
             onBack = { selectedCustomerId = null },
             onUpdateCustomerFields = onUpdateCustomerFields,
+            onDeleteCustomer = { custId, deleteApts ->
+                onDeleteCustomer(custId, deleteApts)
+                selectedCustomerId = null
+            },
+            onVerifyActionPassword = onVerifyActionPassword,
             onAdjustLoyaltyPoints = onAdjustLoyaltyPoints,
             onSelectAppointment = onSelectAppointment,
             onOpenMessageForCustomer = onOpenMessageForCustomer,
@@ -510,131 +611,160 @@ fun CustomersScreen(
         )
     } else {
         val filtered = remember(state.customers, search) {
-        val q = search.trim().lowercase()
-        val sorted = state.customers.sortedBy { it.fullName.lowercase() }
-        if (q.isBlank()) sorted
-        else sorted.filter {
-            it.fullName.lowercase().contains(q) ||
-                it.phone.lowercase().contains(q) ||
-                it.notes.lowercase().contains(q)
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SalonIvory)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text("Klijentice (${state.customers.size})", style = MaterialTheme.typography.titleLarge)
-                Text("Kartoni, istorija posjeta, formule i lojalnost", style = MaterialTheme.typography.bodySmall, color = SalonTaupe)
+            val q = search.trim().lowercase()
+            val sorted = state.customers.sortedBy { it.fullName.lowercase() }
+            if (q.isBlank()) sorted
+            else sorted.filter {
+                it.fullName.lowercase().contains(q) ||
+                    it.phone.lowercase().contains(q) ||
+                    it.notes.lowercase().contains(q)
             }
-            Button(
-                onClick = { showAddCustomer = true },
-                colors = ButtonDefaults.buttonColors(containerColor = SalonBlush),
-                shape = RoundedCornerShape(12.dp)
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(SalonIvory)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Nova")
-            }
-        }
-
-        OutlinedTextField(
-            value = search,
-            onValueChange = { search = it },
-            placeholder = { Text("Pretraži po imenu, telefonu ili napomeni...") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        LazyColumn(
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            items(filtered, key = { it.id }) { cust ->
-                val visits = state.appointments.filter { it.customerId == cust.id && it.statusEnum().isActive() }
-                val totalPaid = visits.filter { it.statusEnum() == AppointmentStatus.ZAVRSENO }
-                    .sumOf { it.effectivePaidAmountBam() }
-                val nearBirthday = isBirthdayNearOrToday(cust)
-
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = SalonCard),
-                    border = BorderStroke(1.dp, SalonBorder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { selectedCustomerId = cust.id }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Klijentice (${state.customers.size})", style = MaterialTheme.typography.titleLarge, color = SalonCharcoal)
+                    Text("Kartoni, istorija posjeta, formule i lojalnost", style = MaterialTheme.typography.bodySmall, color = SalonTaupe)
+                }
+                Button(
+                    onClick = { showAddCustomer = true },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SalonCharcoal,
+                        contentColor = SalonGoldBright
+                    ),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Row(
+                    Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Nova", maxLines = 1, softWrap = false)
+                }
+            }
+
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                placeholder = { Text("Pretraži po imenu, telefonu ili napomeni...") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SalonTaupe) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(filtered, key = { it.id }) { cust ->
+                    val visits = state.appointments.filter { it.customerId == cust.id && it.statusEnum().isActive() }
+                    val totalSpent = visits.filter { it.statusEnum() == AppointmentStatus.ZAVRSENO }
+                        .sumOf { it.effectiveFinalAmountBam() }
+                    val nearBirthday = isBirthdayNearOrToday(cust)
+                    val rewardReady = loyaltyCfg.enabled && cust.loyaltyPoints >= threshold
+
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .clip(RoundedCornerShape(18.dp))
+                            .then(
+                                if (rewardReady) Modifier.background(LoyaltyGoldGradient)
+                                else Modifier.background(SalonCard)
+                            )
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Surface(
+                            color = Color.Transparent,
+                            shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(if (rewardReady) 2.dp else 1.dp, if (rewardReady) SalonGold else SalonBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedCustomerId = cust.id }
+                        ) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = cust.fullName.ifBlank { "Klijentica" },
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                if (nearBirthday) {
-                                    Surface(color = SalonAmberSoft, shape = RoundedCornerShape(999.dp)) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         Text(
-                                            text = "Rođendan",
-                                            color = SalonAmberText,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            text = cust.fullName.ifBlank { "Klijentica" },
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = SalonCharcoal
                                         )
+                                        if (nearBirthday) {
+                                            Surface(color = SalonGoldSoft, shape = RoundedCornerShape(999.dp)) {
+                                                Text(
+                                                    text = "Rođendan",
+                                                    color = SalonGoldDeep,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        text = cust.phone.ifBlank { "Bez broja telefona" },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SalonTaupe
+                                    )
+                                    Text(
+                                        text = "${visits.size} posjeta · Ukupno ${SalonFormatters.formatBam(totalSpent)}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = SalonGoldDeep,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                                if (loyaltyCfg.enabled) {
+                                    Surface(
+                                        color = if (rewardReady) SalonGoldButton else SalonGoldSoft,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = if (!rewardReady) BorderStroke(1.dp, SalonGoldBorder) else null
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        ) {
+                                            if (rewardReady) {
+                                                Icon(Icons.Default.Star, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                            }
+                                            Text(
+                                                text = "${cust.loyaltyPoints.toInt()} bod.",
+                                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                                color = if (rewardReady) Color.White else SalonCharcoal,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                            Text(
-                                text = cust.phone.ifBlank { "Bez broja telefona" },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SalonTaupe
-                            )
-                            Text(
-                                text = "${visits.size} posjeta · Plaćeno ${SalonFormatters.formatBam(totalPaid)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SalonGold,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
-                        }
-                        if (state.settings.loyaltySettings.enabled) {
-                            Surface(color = SalonCream, shape = RoundedCornerShape(12.dp)) {
-                                Text(
-                                    text = "${cust.loyaltyPoints.toInt()} bod.",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = SalonCharcoal,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
                             }
                         }
                     }
                 }
             }
         }
-    }
 
         if (showAddCustomer) {
             AddCustomerDialog(
@@ -657,6 +787,8 @@ fun CustomerProfileView(
     state: SalonUiState,
     onBack: () -> Unit,
     onUpdateCustomerFields: (String, Map<String, Any>) -> Unit,
+    onDeleteCustomer: (String, Boolean) -> Unit,
+    onVerifyActionPassword: (String, () -> Unit, (String) -> Unit) -> Unit,
     onAdjustLoyaltyPoints: (Customer, Double, String) -> Unit,
     onSelectAppointment: (Appointment) -> Unit,
     onOpenMessageForCustomer: (Customer, MessageTemplateType) -> Unit,
@@ -673,6 +805,7 @@ fun CustomerProfileView(
 
     var loyaltyDeltaText by remember { mutableStateOf("10") }
     var loyaltyReason by remember { mutableStateOf("") }
+    var showPasswordDelete by remember { mutableStateOf(false) }
 
     val customerApts = remember(state.appointments, customer.id) {
         state.appointments
@@ -682,7 +815,7 @@ fun CustomerProfileView(
     val finishedApts = remember(customerApts) {
         customerApts.filter { it.statusEnum() == AppointmentStatus.ZAVRSENO }
     }
-    val totalPaid = remember(finishedApts) { finishedApts.sumOf { it.effectivePaidAmountBam() } }
+    val totalSpent = remember(finishedApts) { finishedApts.sumOf { it.effectiveFinalAmountBam() } }
     val formulaCount = remember(customerApts) { customerApts.sumOf { it.effectiveFormulas().size } }
     val recommendedNextDate = remember(customerApts) {
         customerApts.firstOrNull { !it.nextVisitSuggestedDate.isNullOrBlank() }?.nextVisitSuggestedDate
@@ -692,7 +825,7 @@ fun CustomerProfileView(
     val rewardReady = state.settings.loyaltySettings.enabled && customer.loyaltyPoints >= threshold
 
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxSize()
@@ -704,11 +837,22 @@ fun CustomerProfileView(
                 subtitle = "Prva posjeta: ${SalonFormatters.formatDateDMY(customer.firstVisitDate).ifBlank { "—" }}",
                 onBack = onBack,
                 trailing = {
-                    OutlinedButton(
-                        onClick = { isEditing = !isEditing },
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(if (isEditing) "Otkaži" else "Uredi")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = { isEditing = !isEditing },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(if (isEditing) "Otkaži" else "Uredi", maxLines = 1, softWrap = false)
+                        }
+                        if (state.isOwner) {
+                            OutlinedButton(
+                                onClick = { showPasswordDelete = true },
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp)
+                            ) {
+                                Icon(Icons.Default.Delete, contentDescription = "Obriši", tint = SalonCharcoal, modifier = Modifier.size(16.dp))
+                            }
+                        }
                     }
                 }
             )
@@ -721,30 +865,30 @@ fun CustomerProfileView(
             ) {
                 Button(
                     onClick = { SalonMessaging.launchPhoneDialer(context, customer.phone) },
-                    colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal),
+                    colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal, contentColor = Color.White),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Default.Phone, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Pozovi")
+                    Text("Pozovi", maxLines = 1, softWrap = false)
                 }
                 Button(
                     onClick = { onOpenMessageForCustomer(customer, MessageTemplateType.NAREDNA_POSJETA) },
-                    colors = ButtonDefaults.buttonColors(containerColor = SalonBlush),
+                    colors = ButtonDefaults.buttonColors(containerColor = SalonGoldButton, contentColor = Color.White),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Default.Message, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Poruka")
+                    Text("Poruka", maxLines = 1, softWrap = false)
                 }
                 OutlinedButton(
                     onClick = { onBookNextForCustomer(customer, recommendedNextDate) },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Zakaži")
+                    Text("Zakaži", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -810,7 +954,7 @@ fun CustomerProfileView(
                                 val patch = mutableMapOf<String, Any>(
                                     "firstName" to firstName.trim().ifBlank { "Klijent" },
                                     "lastName" to lastName.trim(),
-                                    "phone" to phone.trim().ifBlank { "065 000 000" },
+                                    "phone" to phone.trim().ifBlank { "Bez broja" },
                                     "notes" to notes.trim()
                                 )
                                 if (preferences.trim().isNotEmpty()) patch["preferences"] = preferences.trim()
@@ -818,7 +962,7 @@ fun CustomerProfileView(
                                 onUpdateCustomerFields(customer.id, patch)
                                 isEditing = false
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal),
+                            colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal, contentColor = SalonGoldBright),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("Sačuvaj izmjene kartona")
@@ -844,7 +988,7 @@ fun CustomerProfileView(
                             Text(
                                 text = "Rođendan: ${SalonFormatters.formatDateDMY(bd)}$badge",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (badge.isNotBlank()) SalonAmberText else SalonTaupe
+                                color = if (badge.isNotBlank()) SalonGoldDeep else SalonTaupe
                             )
                         }
                         customer.preferences?.takeIf { it.isNotBlank() }?.let {
@@ -867,9 +1011,9 @@ fun CustomerProfileView(
                         modifier = Modifier.weight(1f)
                     )
                     KpiMetricCard(
-                        title = "Ukupno plaćeno",
-                        value = SalonFormatters.formatBam(totalPaid),
-                        accentColor = SalonGreen,
+                        title = "Ukupno",
+                        value = SalonFormatters.formatBam(totalSpent),
+                        accentColor = SalonGoldDeep,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -877,14 +1021,16 @@ fun CustomerProfileView(
                     KpiMetricCard(
                         title = "Sačuvane formule",
                         value = formulaCount.toString(),
-                        accentColor = SalonBlush,
+                        accentColor = SalonCharcoal,
                         modifier = Modifier.weight(1f)
                     )
                     KpiMetricCard(
                         title = "Bodovi lojalnosti",
                         value = "${customer.loyaltyPoints.toInt()} bod.",
-                        subtitle = if (rewardReady) "Pravo na nagradu!" else "Prag: ${threshold.toInt()}",
-                        accentColor = if (rewardReady) SalonGreen else SalonGold,
+                        subtitle = if (rewardReady) "Kvota ispunjena!" else "Prag: ${threshold.toInt()}",
+                        containerColor = if (rewardReady) SalonGoldSoft else SalonCard,
+                        borderColor = if (rewardReady) SalonGold else SalonBorder,
+                        accentColor = if (rewardReady) SalonGoldDeep else SalonCharcoal,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -934,10 +1080,10 @@ fun CustomerProfileView(
                                         loyaltyReason = ""
                                     }
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = SalonGreen),
+                                colors = ButtonDefaults.buttonColors(containerColor = SalonGreen, contentColor = Color.White),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("+ Dodaj bodove")
+                                Text("+ Dodaj bodove", maxLines = 1, softWrap = false)
                             }
                             OutlinedButton(
                                 onClick = {
@@ -953,7 +1099,7 @@ fun CustomerProfileView(
                                 },
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("- Iskoristi / umanji")
+                                Text("- Umanji", maxLines = 1, softWrap = false)
                             }
                         }
 
@@ -1004,12 +1150,12 @@ fun CustomerProfileView(
                     }
                     Text(
                         text = "${apt.effectiveServicesLabel()} · ${SalonFormatters.formatBam(apt.effectiveFinalAmountBam())}",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                         color = SalonCharcoal
                     )
                     formulas.forEachIndexed { idx, f ->
                         Surface(
-                            color = SalonCream,
+                            color = SalonStoneBg,
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -1037,6 +1183,26 @@ fun CustomerProfileView(
             }
         }
     }
+
+    if (showPasswordDelete) {
+        PasswordConfirmDialog(
+            title = "Trajno brisanje klijentice",
+            description = "Unesite lozinku naloga kako biste trajno obrisali klijenticu ${customer.fullName}.",
+            confirmLabel = "Trajno obriši",
+            extraCheckboxLabel = "Obriši i sve njene termine (${customerApts.size})",
+            onDismiss = { showPasswordDelete = false },
+            onConfirmWithPassword = { password, deleteLinked, onError, onSuccess ->
+                onVerifyActionPassword(
+                    password,
+                    {
+                        onDeleteCustomer(customer.id, deleteLinked)
+                        onSuccess()
+                    },
+                    onError
+                )
+            }
+        )
+    }
 }
 
 @Composable
@@ -1060,7 +1226,8 @@ private fun AddCustomerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nova klijentica") },
+        containerColor = SalonCard,
+        title = { Text("Nova klijentica", color = SalonCharcoal) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1081,14 +1248,14 @@ private fun AddCustomerDialog(
                 OutlinedTextField(
                     value = phone,
                     onValueChange = { phone = it },
-                    label = { Text("Telefon *") },
+                    label = { Text("Telefon (opcionalno)") },
                     singleLine = true
                 )
                 duplicateMatch?.let { dup ->
-                    Surface(color = SalonAmberSoft, shape = RoundedCornerShape(10.dp)) {
+                    Surface(color = SalonGoldSoft, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, SalonGoldBorder)) {
                         Text(
-                            text = "Upozorenje: Ovaj broj već pripada klijentici ${dup.fullName}.",
-                            color = SalonAmberText,
+                            text = "Napomena: Ovaj broj već pripada klijentici ${dup.fullName}.",
+                            color = SalonGoldDeep,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(8.dp)
                         )
@@ -1115,12 +1282,12 @@ private fun AddCustomerDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (firstName.isNotBlank() && phone.isNotBlank()) {
+                    if (firstName.isNotBlank()) {
                         onSave(
                             Customer(
                                 firstName = firstName.trim(),
                                 lastName = lastName.trim(),
-                                phone = phone.trim(),
+                                phone = phone.trim().ifBlank { "Bez broja" },
                                 birthDate = birthDate.trim().takeIf { it.length == 10 },
                                 preferences = preferences.trim().takeIf { it.isNotBlank() },
                                 notes = notes.trim(),
@@ -1129,13 +1296,13 @@ private fun AddCustomerDialog(
                         )
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal)
+                colors = ButtonDefaults.buttonColors(containerColor = SalonCharcoal, contentColor = SalonGoldBright)
             ) {
                 Text("Sačuvaj")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Otkaži") }
+            TextButton(onClick = onDismiss) { Text("Otkaži", color = SalonCharcoal) }
         }
     )
 }
